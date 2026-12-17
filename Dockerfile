@@ -13,9 +13,13 @@ FROM node:24-alpine AS api
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
+ENV PYTHON_SOURCE_API_URL=http://127.0.0.1:8000
+ENV SOURCE_API_AUTO_START=true
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
+COPY requirements.txt ./
+RUN apk add --no-cache python3 py3-pip && python3 -m pip install --break-system-packages -r requirements.txt
 COPY server ./server
 
 EXPOSE 3001

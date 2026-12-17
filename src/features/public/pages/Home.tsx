@@ -13,7 +13,8 @@ import {
   OutputsPreview,
   RequestTransformation,
 } from "../components/HomeDemos";
-import { audiences } from "../../../shared/data/homepageExamples";
+import { audiences as originalAudiences } from "../../../shared/data/homepageExamples";
+const audiences = originalAudiences.filter(item => item.name !== "Agency" && item.name !== "Developer").map(item => item.name === "Freelancer" ? {...item, name: "Freelancer / Developer"} : item).concat([{ name: "Individual", title: "Make your own idea clearer.", description: "Review requirements, answer open questions and create your personal brief and checklist.", concerns: ["What do I need?", "What is unclear?", "What comes next?"], short: "A focused brief for your own project.", accent: "client" }]);
 import { routes } from "../../../app/routes";
 
 export function Home() {
@@ -267,7 +268,7 @@ export function Home() {
               <span className="audience-symbol" aria-hidden="true">
                 {["✦", "⌘", "◈", "◎"][i]}
               </span>
-              <h3>{item.name === "Agency" ? "Agencies" : `${item.name}s`}</h3>
+              <h3>{item.name === "Freelancer / Developer" ? item.name : item.name === "Individual" ? "Individual" : `${item.name}s`}</h3>
               <p>{item.short}</p>
             </article>
           ))}

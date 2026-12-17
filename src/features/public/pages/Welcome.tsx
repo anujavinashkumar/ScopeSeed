@@ -1,3 +1,4 @@
+import { presentationRole, presentationRoleName } from "../../workspace/config/presentationRoles";
 import { useWorkspaceMode } from "../../workspace/context/WorkspaceModeContext";
 import { getAuthSession, onboardingRole } from "../../../shared/utils/auth";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -180,7 +181,7 @@ export function Welcome({
                 <div className="role-grid">
                   {[
                     ...workingIdentityOptions.filter((option) =>
-                      ["Freelancer", "Client", "Developer"].includes(
+                      ["Freelancer", "Client"].includes(
                         option.displayName,
                       ),
                     ),
@@ -191,7 +192,7 @@ export function Welcome({
                         ? "general"
                         : (option.displayName.toLowerCase() as WorkingIdentity);
                     const Icon = option.icon;
-                    const selected = selectedRole === role;
+                    const selected = presentationRole(selectedRole) === role;
                     return (
                       <label
                         className={`role-option${selected ? " selected" : ""}`}
@@ -215,9 +216,7 @@ export function Welcome({
                         </span>
                         <span className="role-copy">
                           <strong>
-                            {role === "general"
-                              ? "Individual"
-                              : option.displayName}
+                            {presentationRoleName(role)}
                           </strong>
                           <span>{option.description}</span>
                         </span>
@@ -352,7 +351,7 @@ export function Welcome({
                 <RoleIcon size={21} strokeWidth={1.8} />
               </span>
               <div>
-                <span>{roleConfig.displayName} workspace</span>
+                <span>{presentationRoleName(selectedRole)} workspace</span>
                 <h2>
                   {greetingName
                     ? `Welcome, ${greetingName}`

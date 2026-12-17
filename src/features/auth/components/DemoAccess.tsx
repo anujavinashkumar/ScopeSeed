@@ -2,26 +2,21 @@ import { useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { useWorkspaceMode } from "../../workspace/context/WorkspaceModeContext";
-import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
-import { onboardingRole, onboardingRoles } from "../../../shared/utils/auth";
-import {
-  generalIdentity,
-  workingIdentityByRole,
-} from "../../workspace/data/workingIdentities";
+import { RoleSelection } from "./RoleSelection";
+import { presentationRole, type PresentationRole } from "../../workspace/config/presentationRoles";
 import "../styles/demo-access.css";
 
 export function DemoAccess() {
   const [params] = useSearchParams();
-  const { preferences } = useWorkspacePreferences();
-  const [role, setRole] = useState(() => {
-    const selected = params.get("role");
-    return selected &&
-      onboardingRoles.includes(selected as (typeof onboardingRoles)[number])
-      ? onboardingRole(selected)
-      : preferences.onboardingCompleted
-        ? onboardingRole(preferences.role)
-        : "freelancer";
+  const [role, setRole] = useState<PresentationRole>(() => {
+    if (params.has("role")) return presentationRole(params.get("role"));
+    try { return presentationRole(sessionStorage.getItem("scopeseed-presentation-role")); }
+    catch { return "freelancer"; }
   });
+  function selectRole(next: PresentationRole) {
+    setRole(next);
+    try { sessionStorage.setItem("scopeseed-presentation-role", next); } catch { /* Selection remains usable without storage. */ }
+  }
   const { setMode } = useWorkspaceMode();
   const navigate = useNavigate();
   return (
@@ -33,22 +28,7 @@ export function DemoAccess() {
     >
       <h2 id="demo-access-title">Explore ScopeSeed first.</h2>
       <p>Try the workspace with sample projects. No registration required.</p>
-      <label>
-        Demo role
-        <select
-          value={role}
-          onChange={(event) => setRole(onboardingRole(event.target.value))}
-        >
-          {onboardingRoles.map((value) => (
-            <option key={value} value={value}>
-              {value === "general"
-                ? "Individual"
-                : (workingIdentityByRole.get(value)?.displayName ??
-                  generalIdentity.displayName)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <RoleSelection value={role} onChange={selectRole} legend="Choose a demo workspace" />
       <button
         type="button"
         onClick={() => {

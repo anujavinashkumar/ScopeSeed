@@ -1,7 +1,7 @@
 import { WorkspaceUnavailable } from "../pages/WorkspaceUnavailable";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Check, Clipboard, Link2, Plus } from "lucide-react";
+import { ArrowRight, Clipboard, Link2, Plus } from "lucide-react";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import {
@@ -11,7 +11,6 @@ import {
 import { extractPdfText } from "../../../shared/utils/extractPdfText";
 import { extractDocxText } from "../../../shared/utils/extractDocxText";
 import {
-  analyzeGuestRequest,
   GuestAllowanceUsed,
 } from "../../../shared/utils/guestAnalysis";
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
@@ -27,8 +26,23 @@ const statusLabels = {
 export function ClientWorkspace() {
   const { pathname } = useLocation();
   const page = pathname.split("/")[2] ?? "";
+  const { clientWorkspace } = useProject();
+  const connectionDialog = useRef<HTMLDialogElement>(null);
+  const connectionButton = useRef<HTMLButtonElement>(null);
+  const initiallyConnected = useRef(clientWorkspace.connected);
+  useEffect(() => {
+    if (!initiallyConnected.current) connectionDialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    if (clientWorkspace.connected) connectionDialog.current?.close();
+  }, [clientWorkspace.connected]);
   return (
     <div className="client-workspace">
+      <button ref={connectionButton} type="button" className="workspace-text-action" onClick={() => connectionDialog.current?.showModal()}>{clientWorkspace.connected ? "Connection details" : "Connect Developer"}</button>
+      <dialog ref={connectionDialog} className="client-connect-dialog" aria-label="Connect Developer" onClose={() => connectionButton.current?.focus()} onClick={event => { if (event.target === event.currentTarget) connectionDialog.current?.close(); }}>
+        <button type="button" className="workspace-secondary-action" onClick={() => connectionDialog.current?.close()}>Close connection dialog</button>
+        <ConnectFreelancer />
+      </dialog>
       {!page ? (
         <ClientDashboard />
       ) : page === "projects" ? (
@@ -208,13 +222,13 @@ function ConnectFreelancer() {
       <h2>
         <Link2 size={18} aria-hidden="true" />
         {clientWorkspace.connected && isSample
-          ? "Your connected freelancer"
-          : "Connect with your freelancer"}
+          ? "Your connected developer"
+          : "Connect Developer"}
       </h2>
       {!isSample ? (
         <p>
           Freelancer connections are not available yet. You can prepare and
-          analyze your idea here; nothing will be sent to a freelancer.
+          keep your idea here; nothing will be sent to a developer.
         </p>
       ) : clientWorkspace.connected ? (
         <>
@@ -223,7 +237,7 @@ function ConnectFreelancer() {
             {demoFreelancer.description} · {demoFreelancer.code}
           </p>
           <p className="client-note">
-            Connected in this demo only. Switch to Freelancer in the header to
+            Connected in this demo only. Switch to Freelancer / Developer in the header to
             see the same project.
           </p>
         </>
@@ -234,7 +248,7 @@ function ConnectFreelancer() {
             not connect a real account.
           </p>
           <form onSubmit={(e) => void lookup(e)}>
-            <label htmlFor="freelancer-code">Freelancer code</label>
+            <label htmlFor="freelancer-code">Developer code</label>
             <div className="client-input-row">
               <input
                 id="freelancer-code"
@@ -305,7 +319,6 @@ function ClientRequest() {
     clientWorkspace,
     setClientWorkspace,
     submitDemoRequest,
-    importAnalysis,
     project,
     analysisResult,
   } = useProject();
@@ -376,7 +389,7 @@ function ClientRequest() {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || submitted) return;
+    if (pending.current || submitted || !isSample) return;
     const validation = validateClientRequest(draft);
     if (validation) {
       setError(validation);
@@ -405,18 +418,6 @@ function ClientRequest() {
             ? "/workspace/questions"
             : "/workspace/review",
         );
-      } else {
-        const analysis = await analyzeGuestRequest(draft.description, []);
-        importAnalysis(analysis, [], [], {
-          title: draft.title,
-          clientName: "",
-          clientEmail: "",
-          references: draft.references
-            .split("\n")
-            .map((s) => s.trim())
-            .filter(Boolean),
-        });
-        navigate("/workspace/requirements");
       }
     } catch (cause) {
       if (cause instanceof GuestAllowanceUsed) dialog.current?.showModal();
@@ -518,7 +519,7 @@ function ClientRequest() {
         <p className="client-note">
           {isSample
             ? "This submits only to the sample freelancer. The original example has a prepared scope; custom ideas wait for review and will not receive invented results."
-            : "Analysis uses your description and document text. Deadline, budget and links remain local notes; links are not fetched. No request is sent to a freelancer."}
+            : "Your draft stays in this workspace. Sending requirements needs the shared-project integration; nothing has been submitted."}
         </p>
         <p id="client-request-error" role={error ? "alert" : "status"}>
           {error ||
@@ -528,7 +529,7 @@ function ClientRequest() {
                 ? "This request is already submitted in the demo. Edit it to submit a replacement."
                 : "")}
         </p>
-        <button
+        {isSample && <button
           ref={trigger}
           className="workspace-new-button"
           disabled={busy || submitted}
@@ -540,7 +541,7 @@ function ClientRequest() {
               : error
                 ? "Retry analysis"
                 : "Analyze my idea"}
-        </button>
+        </button>}
         {submitted && (
           <Link
             className="workspace-secondary-action"
@@ -727,7 +728,6 @@ function ClientScope() {
     project,
     deliverables,
     clientWorkspace,
-    setClientWorkspace,
     isSample,
   } = useProject();
   const [copyMessage, setCopyMessage] = useState("");
@@ -830,22 +830,6 @@ function ClientScope() {
           : "Scope confirmation and sharing with your freelancer are not connected yet. You can copy this draft for discussion."}
       </p>
       <div className="client-actions">
-        {isSample && (
-          <button
-            className="workspace-new-button"
-            disabled={
-              clientWorkspace.scopeConfirmed || !clientWorkspace.submitted
-            }
-            onClick={() =>
-              setClientWorkspace({ ...clientWorkspace, scopeConfirmed: true })
-            }
-          >
-            <Check size={16} aria-hidden="true" />
-            {clientWorkspace.scopeConfirmed
-              ? "Demo scope marked reviewed"
-              : "Mark demo scope as reviewed"}
-          </button>
-        )}
         <button
           className="workspace-secondary-action"
           onClick={async () => {

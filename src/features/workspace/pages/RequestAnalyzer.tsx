@@ -1,12 +1,13 @@
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   AlertCircle,
   Check,
@@ -51,6 +52,8 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
 
 export function RequestAnalyzer() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const consumedHandoff = useRef<string | null>(null);
   const { mode } = useWorkspaceMode();
   const guestDialog = useRef<HTMLDialogElement>(null);
   const analysisPending = useRef(false);
@@ -70,7 +73,7 @@ export function RequestAnalyzer() {
     setProject,
   } = useProject();
   const { preferences } = useWorkspacePreferences();
-  const freelancer = preferences.role === "freelancer";
+  const freelancer = ["freelancer", "developer", "agency"].includes(preferences.role);
   const individual = preferences.role === "general";
   const enhanced = freelancer || individual;
   const sampleLocked = Boolean(mode);
@@ -91,6 +94,22 @@ export function RequestAnalyzer() {
   useEffect(() => {
     if (pendingExample) replaceDialog.current?.showModal();
   }, [pendingExample]);
+
+  const startTransferredRequest = useEffectEvent(() => { void runAnalysis(); });
+  useEffect(() => {
+    const handoff = location.state as { analyzeRequestOnce?: string; originalRequest?: string } | null;
+    const token = handoff?.analyzeRequestOnce;
+    if (!token || consumedHandoff.current === token || handoff.originalRequest !== draftRequest) return;
+    consumedHandoff.current = token;
+    // Consume the history state before execution, so refresh cannot repeat an AI request.
+    navigate(location.pathname, { replace: true, state: null });
+    try {
+      const key = "scopeseed-analysis-handoff";
+      if (sessionStorage.getItem(key) === token) return;
+      sessionStorage.setItem(key, token);
+    } catch { /* The consumed history state still prevents refresh replay. */ }
+    startTransferredRequest();
+  }, [location.state, location.pathname, draftRequest, navigate]);
 
   const characterCount = draftRequest.length;
   const wordCount = draftRequest.trim()
@@ -550,55 +569,37 @@ export function RequestAnalyzer() {
                       const url = new URL(reference.trim());
                       if (!["http:", "https:"].includes(url.protocol))
                         throw new Error();
-                      if (
-                        /^(drive\.google\.com|docs\.google\.com|sheets\.google\.com|slides\.google\.com)$/i.test(
-                          url.hostname,
-                        )
-                      ) {
-                        setIsReadingFile(true);
-                        setValidation("");
-                        const response = await fetch("/api/source/fetch", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ url: url.href }),
-                          signal: AbortSignal.timeout(20000),
-                        });
-                        const result = (await response
-                          .json()
-                          .catch(() => null)) as {
-                          text?: string;
-                          error?: string;
-                        } | null;
-                        if (!response.ok)
-                          throw new Error(
+                      setIsReadingFile(true);
+                      setValidation("");
+                      const response = await fetch("/api/source/fetch", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ url: url.href }),
+                        signal: AbortSignal.timeout(25000),
+                      });
+                      const result = (await response
+                        .json()
+                        .catch(() => null)) as {
+                        text?: string;
+                        error?: string;
+                        detail?: string;
+                      } | null;
+                      if (!response.ok)
+                        throw new Error(
+                          result?.detail ||
                             result?.error ||
-                              "The Google Drive file could not be fetched.",
-                          );
-                        if (!result?.text)
-                          throw new Error(
-                            "No readable text was found in this Google Drive file.",
-                          );
-                        setDraftRequest(
-                          draftRequest.trim()
-                            ? `${draftRequest.trim()}\n\n${result.text}`
-                            : result.text,
+                            "The source URL could not be fetched.",
                         );
-                        setSourceFileName(url.hostname);
-                        setRequestDetails({
-                          ...requestDetails,
-                          references: [
-                            ...new Set([
-                              ...requestDetails.references,
-                              url.href,
-                            ]),
-                          ],
-                        });
-                        setReference("");
-                        setClipboardStatus(
-                          "Google Drive text added to the source box.",
+                      if (!result?.text)
+                        throw new Error(
+                          "No readable text was found at this source.",
                         );
-                        return;
-                      }
+                      setDraftRequest(
+                        draftRequest.trim()
+                          ? `${draftRequest.trim()}\n\n${result.text}`
+                          : result.text,
+                      );
+                      setSourceFileName(url.hostname);
                       setRequestDetails({
                         ...requestDetails,
                         references: [
@@ -606,7 +607,7 @@ export function RequestAnalyzer() {
                         ],
                       });
                       setReference("");
-                      setValidation("");
+                      setClipboardStatus("Source text added to the source box.");
                     } catch (error) {
                       setValidation(
                         error instanceof Error &&

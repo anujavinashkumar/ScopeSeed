@@ -1,5 +1,5 @@
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   findings,
@@ -373,71 +373,119 @@ function PromptInputPanel({ id }: { id: string }) {
       return;
     }
 
-    if (
-      /^(drive\.google\.com|docs\.google\.com|sheets\.google\.com|slides\.google\.com)$/i.test(
-        url.hostname,
-      )
-    ) {
-      setIsReadingFile(true);
-      setLinkMessage(null);
-      try {
-        const response = await fetch("/api/source/fetch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: url.href }),
-          signal: AbortSignal.timeout(20000),
-        });
-        const result = (await response.json().catch(() => null)) as {
-          text?: string;
-          error?: string;
-        } | null;
-        if (!response.ok)
-          throw new Error(
-            result?.error || "The Google Drive file could not be fetched.",
-          );
-        if (!result?.text)
-          throw new Error(
-            "No readable text was found in this Google Drive file.",
-          );
-        const sourceText = result.text;
-        setRequestText((current) =>
-          current.trim() ? `${current.trim()}\n\n${sourceText}` : sourceText,
+    setIsReadingFile(true);
+    setLinkMessage(null);
+    try {
+      const response = await fetch("/api/source/fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.href }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        error?: string;
+        detail?: string;
+      } | null;
+      if (!response.ok)
+        throw new Error(
+          result?.detail || result?.error || "The source URL could not be fetched.",
         );
-        setReferences((current) =>
-          current.includes(url.href) ? current : [...current, url.href],
-        );
-        setLinkValue("");
-        setSourceFileName(url.hostname);
-        setLinkMessage({
-          kind: "success",
-          text: "Google Drive text added to the source box.",
-        });
-      } catch (error) {
-        setLinkMessage({
-          kind: "error",
-          text:
-            error instanceof Error
-              ? error.message
-              : "The Google Drive file could not be fetched.",
-        });
-      } finally {
-        setIsReadingFile(false);
-      }
-      return;
+      if (!result?.text)
+        throw new Error("No readable text was found at this source.");
+      const sourceText = result.text;
+      setRequestText((current) =>
+        current.trim() ? `${current.trim()}\n\n${sourceText}` : sourceText,
+      );
+      setReferences((current) =>
+        current.includes(url.href) ? current : [...current, url.href],
+      );
+      setLinkValue("");
+      setSourceFileName(url.hostname);
+      setLinkMessage({
+        kind: "success",
+        text: "Source text added to the source box.",
+      });
+    } catch (error) {
+      setLinkMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "The source URL could not be fetched.",
+      });
+    } finally {
+      setIsReadingFile(false);
     }
-
-    setReferences((current) =>
-      current.includes(url.href) ? current : [...current, url.href],
-    );
-    setLinkValue("");
-    setLinkMessage({
-      kind: "success",
-      text: "Link saved as a reference. Page content is not fetched.",
-    });
   }
 
   function removeLinkReference(reference: string) {
     setReferences((current) => current.filter((item) => item !== reference));
+  }
+
+  function directSourceUrl(value: string): URL | null {
+    const trimmed = value.trim();
+    if (!/^https?:\/\//i.test(trimmed) || /\s/.test(trimmed)) return null;
+    try {
+      const url = new URL(trimmed);
+      return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchSourceText(url: URL): Promise<{ text: string; href: string }> {
+    setIsReadingFile(true);
+    setUploadMessage(null);
+    try {
+      const response = await fetch("/api/source/fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.href }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        error?: string;
+        detail?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(
+          result?.detail || result?.error || "The source URL could not be fetched.",
+        );
+      }
+      if (!result?.text) throw new Error("No readable text was found at this source.");
+      return { text: result.text, href: url.href };
+    } finally {
+      setIsReadingFile(false);
+    }
+  }
+
+  async function handlePromptPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData.getData("text").trim();
+    const url = directSourceUrl(pasted);
+    if (!url || requestText.trim()) return;
+    event.preventDefault();
+    try {
+      const source = await fetchSourceText(url);
+      setRequestText(source.text);
+      setSourceFileName(url.hostname);
+      setReferences((current) =>
+        current.includes(source.href) ? current : [...current, source.href],
+      );
+      setUploadMessage({
+        kind: "success",
+        text: "URL content added to the source text box.",
+      });
+    } catch (error) {
+      setUploadMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "The source URL could not be fetched.",
+      });
+    }
   }
 
   async function submitReport() {
@@ -468,12 +516,23 @@ function PromptInputPanel({ id }: { id: string }) {
     submitting.current = true;
     setIsSubmitting(true);
     try {
-      const analysis: PromptAnalysis = requestText.trim()
-        ? await analyzeGuestRequest(requestText)
-        : createEmptyPromptAnalysis(requestText);
+      let sourceText = requestText;
+      const directUrl = directSourceUrl(requestText);
+      if (directUrl) {
+        const source = await fetchSourceText(directUrl);
+        sourceText = source.text;
+        setRequestText(sourceText);
+        setSourceFileName(directUrl.hostname);
+        setReferences((current) =>
+          current.includes(source.href) ? current : [...current, source.href],
+        );
+      }
+      const analysis: PromptAnalysis = sourceText.trim()
+        ? await analyzeGuestRequest(sourceText)
+        : createEmptyPromptAnalysis(sourceText);
       navigate(routes.report.href, {
         state: {
-          requestText,
+          requestText: sourceText,
           references,
           sourceFileName,
           clarificationAnswers: [],
@@ -536,7 +595,8 @@ function PromptInputPanel({ id }: { id: string }) {
           className="quality-prompt-input"
           value={requestText}
           onChange={(event) => updateRequestText(event.currentTarget.value)}
-          placeholder="Paste the prompt you want ScopeSeed to evaluate..."
+          onPaste={handlePromptPaste}
+          placeholder="Paste prompt text or a public website/Google Drive URL..."
           rows={7}
           disabled={isReadingFile || isSubmitting}
         />

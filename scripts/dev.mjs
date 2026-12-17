@@ -3,9 +3,15 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const children = [
+  spawn(
+    process.env.PYTHON_EXECUTABLE || "python",
+    ["-m", "uvicorn", "server.source_api:app", "--host", "127.0.0.1", "--port", "8000"],
+    { cwd: root, stdio: "inherit", env: { ...process.env } },
+  ),
   spawn(process.execPath, ["--env-file-if-exists=.env", "server/index.mjs"], {
     cwd: root,
     stdio: "inherit",
+    env: { ...process.env, PYTHON_SOURCE_API_URL: "http://127.0.0.1:8000" },
   }),
   spawn(
     process.execPath,

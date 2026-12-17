@@ -38,7 +38,7 @@ export function App() {
           path={routes.register.href}
           element={<AuthDemoPage key="register" mode="register" />}
         />
-        <Route path="/welcome" element={<Navigate to="/workspace" replace />} />
+        <Route path="/welcome" element={<Navigate to="/login" replace />} />
         <Route path="/demo" element={<DemoEntryRedirect />} />
         {import.meta.env.DEV && (
           <Route
@@ -54,6 +54,8 @@ export function App() {
           <Route path="brief" element={<ProjectBrief />} />
           <Route path="deliverables" element={<Deliverables />} />
           <Route path="questions" element={<ClientQuestions />} />
+          <Route path="decisions" element={<ClientQuestions />} />
+          <Route path="responses" element={<ClientQuestions />} />
           <Route path="review" element={<ReviewAndCopy />} />
           <Route path="settings" element={<Settings />} />
           <Route

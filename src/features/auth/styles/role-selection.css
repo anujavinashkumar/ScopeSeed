@@ -1,0 +1,9 @@
+.workspace-role-cards { display:grid; gap:8px; padding:0; margin:16px 0; border:0; min-width:0; text-align:left; }
+.workspace-role-cards legend { font-weight:650; margin-bottom:10px; }
+.workspace-role-cards label { position:relative; cursor:pointer; min-width:0; }
+.workspace-role-cards input { position:absolute; left:12px; top:16px; width:18px; height:18px; margin:0; accent-color:var(--accent, #5964d8); }
+.workspace-role-cards label > span { display:grid; grid-template-columns:22px 1fr; align-items:center; gap:4px 10px; min-height:66px; padding:12px 12px 12px 40px; border:1px solid var(--border, #888); border-radius:10px; transition:border-color 180ms, background 180ms; }
+.workspace-role-cards small { grid-column:2; line-height:1.5; font-size:12px; }
+.workspace-role-cards input:checked + span { border-color:currentColor; background:var(--surface-raised, transparent); }
+.workspace-role-cards input:focus-visible + span { outline:2px solid currentColor; outline-offset:3px; }
+@media (prefers-reduced-motion:reduce) { .workspace-role-cards label > span { transition:none; } }

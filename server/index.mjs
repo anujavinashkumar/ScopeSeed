@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { spawn } from "node:child_process";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { serveStatic } from "./static.mjs";
 import { AnalysisError, analyzePromptWithProviders } from "./analysis.mjs";
@@ -114,10 +115,30 @@ const server = createServer(async (request, response) => {
       const url = typeof body?.url === "string" ? body.url.trim() : "";
       if (!url)
         throw new RequestError(
-          "Enter a Google Drive or Google Docs link.",
+          "Enter a website or Google Drive link.",
           400,
         );
-      const text = await fetchGoogleSource(url);
+      let text = "";
+      const pythonApi = process.env.PYTHON_SOURCE_API_URL?.replace(/\/$/, "");
+      if (pythonApi) {
+        const pythonResponse = await fetch(`${pythonApi}/source/fetch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: AbortSignal.timeout(25000),
+        });
+        const pythonResult = await pythonResponse.json().catch(() => null);
+        if (!pythonResponse.ok) {
+          const detail =
+            typeof pythonResult?.detail === "string"
+              ? pythonResult.detail
+              : "The source URL could not be fetched.";
+          throw new RequestError(detail, pythonResponse.status === 422 ? 422 : 502);
+        }
+        text = typeof pythonResult?.text === "string" ? pythonResult.text : "";
+      } else {
+        text = await fetchGoogleSource(url);
+      }
       if (!text?.trim())
         throw new RequestError(
           "No readable text was found in this Google Drive file.",
@@ -369,6 +390,33 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
+let sourceApiChild = null;
+if (process.env.SOURCE_API_AUTO_START === "true") {
+  const pythonExecutable =
+    process.env.PYTHON_EXECUTABLE ||
+    (process.platform === "win32" ? "python" : "python3");
+  sourceApiChild = spawn(
+    pythonExecutable,
+    [
+      "-m",
+      "uvicorn",
+      "server.source_api:app",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8000",
+    ],
+    {
+      cwd: process.cwd(),
+      stdio: "inherit",
+      env: process.env,
+    },
+  );
+  sourceApiChild.on("error", (error) => {
+    console.error("Could not start the Python source extraction API.", error);
+  });
+}
+
 initializeAuthStore()
   .then(async () => {
     const demoPasswordRecord = hashPassword(demoPassword);
@@ -398,4 +446,5 @@ initializeAuthStore()
 process.on("SIGINT", async () => {
   server.close();
   await closeAuthStore();
+  sourceApiChild?.kill();
 });

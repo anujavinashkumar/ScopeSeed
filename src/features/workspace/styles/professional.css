@@ -1,0 +1,23 @@
+.professional-workspace { display:grid; gap:20px; min-width:0; }
+.professional-counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.professional-counts > div { display:grid; gap:6px; padding:16px; border:1px solid var(--border); border-radius:12px; }
+.professional-counts strong { font-size:1.5rem; }
+.professional-counts span { font-size:.875rem; line-height:1.5; }
+.professional-search { display:grid; gap:8px; max-width:480px; }
+.professional-search input { width:100%; min-width:0; min-height:44px; padding:10px; color:inherit; background:var(--surface); border:1px solid var(--border); border-radius:8px; }
+.professional-client-table { max-width:100%; overflow:auto; }
+.professional-client-table table { width:100%; border-collapse:collapse; text-align:left; }
+.professional-client-table :is(th,td) { padding:12px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.professional-source { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; line-height:1.7; max-height:400px; overflow:auto; padding:16px; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+.professional-response { padding-block:16px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.professional-response p { white-space:pre-wrap; }
+.client-connect-dialog { width:min(540px,calc(100% - 24px)); max-height:calc(100dvh - 32px); overflow:auto; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:16px; }
+.client-connect-dialog::backdrop { background:rgb(0 0 0 / .45); }
+.client-connect-dialog > button { min-height:44px; margin-bottom:12px; }
+@media (max-width:767px) {
+  .professional-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .professional-client-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .professional-client-table :is(table,tbody,tr) { display:block; }
+  .professional-client-table td { display:grid; grid-template-columns:minmax(70px,.35fr) minmax(0,1fr); gap:12px; padding-inline:0; }
+  .professional-client-table td::before { content:attr(data-label); font-weight:600; }
+}

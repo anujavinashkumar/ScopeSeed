@@ -18,7 +18,8 @@ import {
 import { Logo } from "../../../shared/components/shared";
 import { IndividualWorkspace } from "../components/IndividualWorkspace";
 import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
-import { FreelancerOverview } from "../components/FreelancerWorkspace";
+import { ProfessionalWorkspace } from "../components/ProfessionalWorkspace";
+import { presentationRole, presentationRoleName, presentationRoles } from "../config/presentationRoles";
 import { ClientWorkspace } from "../components/ClientWorkspace";
 import { useTheme } from "../../../shared/context/ThemeContext";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
@@ -71,7 +72,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
     titles[location.pathname] ??
     "Workspace";
   const roleName =
-    role === "general" ? "Individual" : role[0].toUpperCase() + role.slice(1);
+    presentationRoleName(role);
   const activeItem = groups[0].items.find((item) =>
     navigationItemActive(item, location.pathname),
   );
@@ -368,7 +369,9 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                   ))}
                 </nav>
               )}
-              {role === "general" ? (
+              {role !== "general" && role !== "client" && ["/workspace", "/workspace/projects", "/workspace/responses"].includes(location.pathname) ? (
+                <ProfessionalWorkspace />
+              ) : role === "general" ? (
                 <IndividualWorkspace>
                   <Outlet />
                 </IndividualWorkspace>
@@ -379,9 +382,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
               ) : role === "client" &&
                 location.pathname !== "/workspace/settings" ? (
                 <ClientWorkspace />
-              ) : role === "freelancer" &&
-                location.pathname === "/workspace/projects" ? (
-                <FreelancerOverview projects />
+
               ) : needsAnalysis ? (
                 <section className="freelancer-empty">
                   <h1>
@@ -457,7 +458,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
               </span>
               <select
                 aria-label="Change working identity"
-                value={role}
+                value={presentationRole(role)}
                 onChange={(event) => {
                   const next = event.target.value as
                     "freelancer" | "developer" | "client" | "general";
@@ -468,10 +469,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                   } else setRole(next);
                 }}
               >
-                <option value="freelancer">Freelancer</option>
-                <option value="developer">Developer</option>
-                <option value="client">Client</option>
-                <option value="general">Individual</option>
+                {presentationRoles.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </label>
           )}

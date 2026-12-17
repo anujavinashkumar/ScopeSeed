@@ -1,3 +1,4 @@
+import { ClientSharing } from "../components/ClientSharing";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -11,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  projectExamples,
   type Finding,
 } from "../../../shared/data/projectExamples";
 import { useProject } from "../../../shared/context/ProjectContext";
@@ -35,32 +35,6 @@ type QuestionFilter =
   | "low"
   | "unassigned";
 
-function makeDemoQuestions(request: string): ClientQuestion[] {
-  const example =
-    projectExamples.find((item) => item.request === request) ??
-    projectExamples[0];
-  return example.findings
-    .filter((finding) => finding.status !== "confirmed")
-    .map((finding) => ({
-      id: `question-${finding.id}`,
-      wording: finding.question,
-      originalWording: finding.question,
-      priority: "unassigned" as const,
-      category:
-        finding.status === "missing"
-          ? "Missing decision"
-          : "Unclear requirement",
-      explanation:
-        finding.explanation ||
-        "This question relates to an unresolved finding in the original request.",
-      origin: "generated" as const,
-      findingId: finding.id,
-      response: "",
-      resolution: "open" as const,
-      active: true,
-    }));
-}
-
 export function ClientQuestions() {
   const { role, config, can } = useWorkingIdentity();
   const canCreateQuestions = can("createClarificationQuestions");
@@ -68,7 +42,7 @@ export function ClientQuestions() {
   const canAnswerQuestions = can("answerClarificationQuestions");
   const {
     analysisResult,
-    draftRequest,
+    isSample,
     clientQuestions,
     setClientQuestions,
     updateClientQuestion,
@@ -96,17 +70,6 @@ export function ClientQuestions() {
   const manualId = useRef(0);
 
   useEffect(() => {
-    if (!analysisResult && clientQuestions.length === 0) {
-      setClientQuestions(makeDemoQuestions(draftRequest));
-    }
-  }, [
-    analysisResult,
-    clientQuestions.length,
-    draftRequest,
-    setClientQuestions,
-  ]);
-
-  useEffect(() => {
     if (removeQuestion) removeDialog.current?.showModal();
   }, [removeQuestion]);
 
@@ -114,10 +77,7 @@ export function ClientQuestions() {
     if (evidenceFinding) evidenceDialog.current?.showModal();
   }, [evidenceFinding]);
 
-  const example =
-    analysisResult ??
-    projectExamples.find((item) => item.request === draftRequest) ??
-    projectExamples[0];
+  const example = analysisResult;
   const activeQuestions = clientQuestions.filter((question) => question.active);
   const openQuestions = activeQuestions.filter(
     (question) => question.resolution !== "resolved",
@@ -233,7 +193,7 @@ export function ClientQuestions() {
 
   function openEvidence(question: ClientQuestion) {
     if (!question.findingId) return;
-    const finding = example.findings.find(
+    const finding = example?.findings.find(
       (item) => item.id === question.findingId,
     );
     if (finding) setEvidenceFinding(finding);
@@ -290,9 +250,7 @@ export function ClientQuestions() {
       <header className="questions-heading">
         <div>
           <span className="workspace-eyebrow">
-            {analysisResult?.id === "analysis"
-              ? "AI analysis"
-              : "Predefined demonstration"}
+            {isSample ? "Sample project" : "Project questions"}
           </span>
           <h1>Ask the right questions before building.</h1>
           <p>Resolve uncertainty before committing to project scope.</p>
@@ -300,7 +258,7 @@ export function ClientQuestions() {
         </div>
         <div className="questions-project">
           <span>Current project</span>
-          <strong>{example.title}</strong>
+          <strong>{example?.title ?? "Current request"}</strong>
         </div>
       </header>
 
@@ -330,6 +288,7 @@ export function ClientQuestions() {
       </section>
 
       <div className="questions-toolbar">
+        {canCreateQuestions && <ClientSharing />}
         {canCreateQuestions || canRecordProjectQuestion ? (
           <button type="button" onClick={openAdd}>
             <Plus size={16} aria-hidden="true" />
@@ -353,9 +312,9 @@ export function ClientQuestions() {
         >
           Copy All Questions
         </button>
-        <Link to="/workspace/deliverables">
+        <Link to="/workspace/brief">
           <ArrowLeft size={16} aria-hidden="true" />
-          Back to Deliverables
+          Continue to Brief
         </Link>
       </div>
 
@@ -600,7 +559,7 @@ export function ClientQuestions() {
           to="/workspace/deliverables"
         >
           <ArrowLeft size={16} aria-hidden="true" />
-          Back to Deliverables
+          Continue to Brief
         </Link>
         <Link
           className="workspace-new-button"
@@ -832,7 +791,7 @@ export function ClientQuestions() {
                 <h3>Exact source quote</h3>
                 <blockquote>{evidenceFinding.quote}</blockquote>
                 <p>
-                  {verifyEvidence(example.request, evidenceFinding).state ===
+                  {verifyEvidence(example?.request ?? "", evidenceFinding).state ===
                   "verified"
                     ? "Exact evidence verified."
                     : "Source evidence could not be verified."}

@@ -1,0 +1,12 @@
+requests
+gdown
+google-api-python-client
+beautifulsoup4
+trafilatura
+PyMuPDF
+python-docx
+openpyxl
+pytesseract
+playwright
+fastapi
+uvicorn

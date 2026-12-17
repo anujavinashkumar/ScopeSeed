@@ -16,8 +16,7 @@ import { useTheme } from "../../../shared/context/ThemeContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { usePWA } from "../../../shared/context/PWAContext";
-import { workingIdentityOptions } from "../data/workingIdentities";
-import type { WorkingIdentity } from "../../../shared/types/preferences";
+import { presentationRoles, presentationRole } from "../config/presentationRoles";
 import "../styles/settings.css";
 
 export function Settings() {
@@ -186,24 +185,12 @@ export function Settings() {
                 disabled={!canSwitchRole}
               >
                 <legend>Working identity</legend>
-                {[
-                  ...workingIdentityOptions.map((option) => ({
-                    value: option.displayName.toLowerCase() as Exclude<
-                      WorkingIdentity,
-                      "general"
-                    >,
-                    label: option.displayName,
-                  })),
-                  { value: "general" as const, label: "Individual" },
-                ]
-                  .filter(
-                    (option) => !canSwitchRole || option.value !== "agency",
-                  )
+                {presentationRoles
                   .map((option) => (
                     <label
                       key={option.value}
                       className={
-                        preferences.role === option.value
+                        presentationRole(preferences.role) === option.value
                           ? "identity-setting selected"
                           : "identity-setting"
                       }
@@ -211,7 +198,7 @@ export function Settings() {
                       <input
                         type="radio"
                         name="working-identity-setting"
-                        checked={preferences.role === option.value}
+                        checked={presentationRole(preferences.role) === option.value}
                         onChange={() => setRole(option.value)}
                       />
                       <strong>{option.label}</strong>

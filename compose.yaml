@@ -13,6 +13,8 @@ services:
       HOST: 0.0.0.0
       ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
       DATABASE_URL: ${DATABASE_URL:-}
+      PYTHON_SOURCE_API_URL: http://127.0.0.1:8000
+      SOURCE_API_AUTO_START: "true"
     expose:
       - "3001"
     healthcheck:
