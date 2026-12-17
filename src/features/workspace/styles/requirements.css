@@ -1,3 +1,6 @@
+.reanalysis-comparison { padding: 16px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 20px; }
+.reanalysis-comparison table { width: 100%; border-collapse: collapse; text-align: left; }
+.reanalysis-comparison :is(th, td) { padding: 10px 6px; border-bottom: 1px solid var(--border); }
 .requirement-review {
   max-width: 1180px;
   margin-inline: auto;

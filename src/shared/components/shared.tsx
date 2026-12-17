@@ -6,35 +6,10 @@ import {
   statusLabels,
   type Status,
 } from "../data/homepageExamples";
-import { routes } from "../../app/routes";
-import { BRAND } from "../config/brand";
-export function Logo() {
-  return (
-    <Link
-      className="brand"
-      to={routes.home.href}
-      aria-label={`${BRAND.name} home`}
-    >
-      <svg
-        width="31"
-        height="35"
-        viewBox="0 0 31 35"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path d="M4 4h14l9 9v18H4z" stroke="currentColor" strokeWidth="2" />
-        <path
-          d="M18 4v9h9M10 19l4 4 8-8M10 28h12"
-          stroke="currentColor"
-          strokeWidth="2"
-        />
-      </svg>
-      <span>
-        Scope<span className="brand-light">Seed</span>
-        <span className="brand-dot">.</span>
-      </span>
-    </Link>
-  );
+
+import { BrandLogo } from "./BrandLogo";
+export function Logo({ compact = false }: { compact?: boolean }) {
+  return <BrandLogo compact={compact} />;
 }
 export function StatusLabel({ status }: { status: Status }) {
   return (

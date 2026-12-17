@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  BriefcaseBusiness,
   Check,
   LockKeyhole,
   Mail,
@@ -14,6 +13,7 @@ import { BRAND } from "../../../shared/config/brand";
 import { routes } from "../../../app/routes";
 import { authenticate, getAuthSession } from "../../../shared/utils/auth";
 import { useWorkspaceMode } from "../../workspace/context/WorkspaceModeContext";
+import { RoleSelection } from "../components/RoleSelection";
 import "../styles/auth.css";
 
 type AuthMode = "login" | "register";
@@ -168,41 +168,15 @@ export function Auth({ mode }: { mode: AuthMode }) {
               </p>
             </div>
 
-            <fieldset className="auth-role">
-              <legend>Continue as</legend>
-              <div className="auth-role-grid">
-                <button
-                  type="button"
-                  className={role === "client" ? "selected" : ""}
-                  aria-pressed={role === "client"}
-                  onClick={() => setRole("client")}
-                >
-                  <BriefcaseBusiness size={20} />
-                  <span>
-                    <strong>I am hiring</strong>
-                    <small>Manage a project</small>
-                  </span>
-                  {role === "client" && (
-                    <Check className="auth-role-check" size={14} />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={role === "user" ? "selected" : ""}
-                  aria-pressed={role === "user"}
-                  onClick={() => setRole("user")}
-                >
-                  <UserRound size={20} />
-                  <span>
-                    <strong>I am freelancer</strong>
-                    <small>Build and deliver</small>
-                  </span>
-                  {role === "user" && (
-                    <Check className="auth-role-check" size={14} />
-                  )}
-                </button>
-              </div>
-            </fieldset>
+            <RoleSelection
+              legend="Continue as"
+              value={role === "client" ? "client" : "freelancer"}
+              onChange={(next) => {
+                if (next === "client") setRole("client");
+                else if (next === "freelancer") setRole("user");
+              }}
+              unavailableRoles={{ general: "Individual account selection is not connected to this form yet. Available in the demo." }}
+            />
 
             <form className="auth-form" onSubmit={submit}>
               {isRegister && (

@@ -3,9 +3,9 @@ import type { WorkingIdentity } from "../../../shared/types/preferences";
 
 // Presentation only. Never use this projection to authorize an operation.
 export const presentationRoles = [
-  { value: "freelancer", label: "Freelancer / Developer", description: "Clarify requirements and prepare implementation documents.", icon: BriefcaseBusiness },
-  { value: "client", label: "Client", description: "Share an idea, answer questions and propose changes.", icon: UserRound },
-  { value: "general", label: "Individual", description: "Turn your own idea into a clear brief and checklist.", icon: Sparkles },
+  { value: "freelancer", label: "Freelancer / Developer", description: "Manage projects and deliverables.", icon: BriefcaseBusiness },
+  { value: "client", label: "Client", description: "Share requirements and review progress.", icon: UserRound },
+  { value: "general", label: "Individual", description: "Turn your ideas into structured briefs.", icon: Sparkles },
 ] as const;
 export type PresentationRole = (typeof presentationRoles)[number]["value"];
 export function presentationRole(role: WorkingIdentity | string | null): PresentationRole {

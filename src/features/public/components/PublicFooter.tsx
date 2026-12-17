@@ -22,9 +22,6 @@ export function PublicFooter() {
         <div>
           <Logo />
           <p>{BRAND.tagline}</p>
-          <span className="small-note">
-            From client request to shared understanding.
-          </span>
         </div>
         <nav aria-label="Footer product navigation">
           <strong>Explore</strong>
@@ -34,7 +31,7 @@ export function PublicFooter() {
         </nav>
         <nav aria-label="Footer support navigation">
           <strong>Good to know</strong>
-          <Link to={routes.download.href}>Installation guidance</Link>
+          <Link to={routes.download.href}>Download App</Link>
           <Link to={routes.help.href}>Help</Link>
           {loggedIn ? (
             <>

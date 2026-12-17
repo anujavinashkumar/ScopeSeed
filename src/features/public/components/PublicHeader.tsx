@@ -1,4 +1,4 @@
-import { Menu, X, SunMoon, ChevronDown } from "lucide-react";
+import { ArrowRight, SunMoon, ChevronDown } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Logo } from "../../../shared/components/shared";
@@ -22,6 +22,13 @@ export function PublicHeader() {
   const disclosure = useRef<HTMLDivElement>(null);
   const disclosureButton = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 12);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
   const location = useLocation();
   const overviewActive = overviewLinks.some(
     ([, href]) => href === location.pathname,
@@ -133,7 +140,7 @@ export function PublicHeader() {
       )}
       <header
         ref={header}
-        className={`site-header public-header${open ? " menu-open" : ""}`}
+        className={`site-header public-header${open ? " menu-open" : ""}${scrolled ? " is-scrolled" : ""}`}
       >
         <div className="header-inner">
           <Logo />
@@ -216,7 +223,7 @@ export function PublicHeader() {
                     to={routes.login.href}
                     onClick={() => setOpen(false)}
                   >
-                    Sign In
+                    Sign In <ArrowRight className="sign-in-arrow" size={16} aria-hidden="true" />
                   </NavLink>
                 </>
               )}
@@ -250,11 +257,7 @@ export function PublicHeader() {
               aria-controls="public-navigation"
               onClick={() => setOpen(!open)}
             >
-              {open ? (
-                <X size={21} aria-hidden="true" />
-              ) : (
-                <Menu size={21} aria-hidden="true" />
-              )}
+              <span className="public-hamburger" aria-hidden="true"><span /><span /><span /></span>
               <span className="sr-only">
                 {open ? "Close menu" : "Open menu"}
               </span>

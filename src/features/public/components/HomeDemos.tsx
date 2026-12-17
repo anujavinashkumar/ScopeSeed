@@ -577,13 +577,13 @@ function PromptInputPanel({ id }: { id: string }) {
             ≋
           </span>
           <div>
-            <h3 id={`${id}-input-title`}>Quality Analysis</h3>
+            <h3 id={`${id}-input-title`}>Your project request</h3>
             <p>One free analysis. No account required.</p>
           </div>
         </div>
         <div className="quality-label-row">
           <label className="quality-field-label" htmlFor={`${id}-prompt`}>
-            Prompt or source text
+            Describe your project
           </label>
           <span>
             {requestText.trim() ? requestText.trim().split(/\s+/u).length : 0}{" "}
@@ -596,8 +596,8 @@ function PromptInputPanel({ id }: { id: string }) {
           value={requestText}
           onChange={(event) => updateRequestText(event.currentTarget.value)}
           onPaste={handlePromptPaste}
-          placeholder="Paste prompt text or a public website/Google Drive URL..."
-          rows={7}
+          placeholder="Describe your project, paste a client message or upload a document..."
+          rows={5}
           disabled={isReadingFile || isSubmitting}
         />
         <div className="quality-text-actions">
@@ -731,7 +731,7 @@ function PromptInputPanel({ id }: { id: string }) {
             onClick={submitReport}
             disabled={isReadingFile || isSubmitting}
           >
-            {isSubmitting ? "Analyzing…" : "Submit"}
+            {isSubmitting ? "Analyzing…" : "Analyze Request"}
           </button>
         </div>
       </section>

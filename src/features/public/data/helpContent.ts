@@ -34,7 +34,7 @@ export const helpContent: HelpArticle[] = [
     topic: "Getting started",
     question: "Is an account required?",
     answer:
-      "No account is required to choose a role, explore examples or use the workspace. Workspace access does not depend on signing in.",
+      "You can explore examples, try guest analysis, or open an isolated demo without an account. Choose Sign In for the authentication form and demo access. Your real workspace uses the role verified by your account.",
   },
   {
     id: "confirmed",

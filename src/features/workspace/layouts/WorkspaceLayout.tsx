@@ -78,7 +78,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
   );
   const sections = activeItem?.sections ?? [];
   const needsAnalysis =
-    role === "freelancer" &&
+    ["freelancer", "agency"].includes(role) &&
     !analysisResult &&
     [
       "requirements",
@@ -87,6 +87,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
       "deliverables",
       "review",
       "changes",
+      "decisions",
     ].some((path) => location.pathname === `/workspace/${path}`);
   useEffect(() => {
     void refreshIdentity();
@@ -261,7 +262,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
       </a>
       <aside className="workspace-sidebar" aria-label="Application navigation">
         <div className="workspace-brand">
-          <Logo />
+          <Logo compact={collapsed} />
           <button
             className="sidebar-collapse"
             type="button"
@@ -292,6 +293,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
             </Link>
           )}
           <div className="workspace-page-context">
+            <div className="workspace-mobile-brand"><Logo /></div>
             <span>{pageTitle}</span>
             <strong title={project?.title}>
               {project?.title ?? "No active project"}

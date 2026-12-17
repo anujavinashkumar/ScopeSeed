@@ -24,7 +24,7 @@ const statusLabels = {
 };
 
 export function ClientWorkspace() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const page = pathname.split("/")[2] ?? "";
   const { clientWorkspace } = useProject();
   const connectionDialog = useRef<HTMLDialogElement>(null);
@@ -33,6 +33,9 @@ export function ClientWorkspace() {
   useEffect(() => {
     if (!initiallyConnected.current) connectionDialog.current?.showModal();
   }, []);
+  useEffect(() => {
+    if (hash === "#connect-freelancer") connectionDialog.current?.showModal();
+  }, [hash, pathname]);
   useEffect(() => {
     if (clientWorkspace.connected) connectionDialog.current?.close();
   }, [clientWorkspace.connected]);
@@ -100,7 +103,7 @@ function ClientDashboard({ projects = false }: { projects?: boolean }) {
           Start New Request
         </Link>
       </header>
-      {projects && <ConnectFreelancer />}
+
       <section className="client-section">
         <h2>{project?.title || "Your first project starts with an idea"}</h2>
         {project ? (
@@ -446,7 +449,6 @@ function ClientRequest() {
           trigger.current?.focus();
         }}
       />
-      <ConnectFreelancer />
       <form
         className="client-form client-section"
         onSubmit={(e) => void submit(e)}

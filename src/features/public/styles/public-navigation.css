@@ -195,3 +195,33 @@
     transition: none;
   }
 }
+
+/* Phase 11.2: public navigation polish, with fixed geometry while scrolling. */
+.public-header { transition: background-color 200ms ease, box-shadow 200ms ease; }
+.public-header.is-scrolled { background: var(--bg); box-shadow: 0 5px 18px rgb(7 27 41 / 8%); }
+@supports (backdrop-filter: blur(16px)) {
+  .public-header.is-scrolled { background: color-mix(in srgb, var(--bg) 94%, transparent); }
+}
+.public-header .sign-in-arrow { transition: transform 180ms ease; }
+.public-header .nav-account-actions a:is(:hover, :focus-visible) .sign-in-arrow { transform: translateX(3px); }
+.public-hamburger { display: grid; gap: 5px; width: 20px; }
+.public-hamburger > span { display: block; height: 2px; width: 20px; background: currentColor; border-radius: 2px; transition: transform 180ms ease, opacity 180ms ease; }
+.menu-toggle[aria-expanded="true"] .public-hamburger > span:first-child { transform: translateY(7px) rotate(45deg); }
+.menu-toggle[aria-expanded="true"] .public-hamburger > span:nth-child(2) { opacity: 0; }
+.menu-toggle[aria-expanded="true"] .public-hamburger > span:last-child { transform: translateY(-7px) rotate(-45deg); }
+.public-header .public-nav > a { position: relative; }
+.public-header .public-nav > a::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 3px; height: 2px; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform 180ms ease; }
+.public-header .public-nav > a[aria-current="page"]::after { transform: scaleX(1); }
+.site-footer .footer-top { padding-block: 36px; }
+.site-footer .footer-signoff { font-size: clamp(1.25rem, 2vw, 1.75rem); }
+@media (prefers-reduced-motion: no-preference) {
+  .public-header .public-submenu:not([hidden]) { animation: public-dropdown-enter 180ms ease-out; }
+  @keyframes public-dropdown-enter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-header, .public-header *, .public-header *::after { transition: none !important; animation: none !important; }
+}
+@media (max-width: 1180px) {
+  /* Do not retain desktop links during a discrete display transition on resize. */
+  .public-header .public-nav:not(.open) { display: none; transition: none; }
+}

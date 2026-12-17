@@ -68,6 +68,17 @@ export function ClientQuestions() {
   const removeDialog = useRef<HTMLDialogElement>(null);
   const evidenceDialog = useRef<HTMLDialogElement>(null);
   const manualId = useRef(0);
+  const addDialog = useRef<HTMLDialogElement>(null);
+  const editDialog = useRef<HTMLDialogElement>(null);
+  const questionTrigger = useRef<HTMLElement | null>(null);
+  const editingQuestion = Boolean(editQuestion);
+  useEffect(() => {
+    const dialog = addOpen ? addDialog.current : editingQuestion ? editDialog.current : null;
+    if (!dialog || dialog.open) return;
+    questionTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+    return () => { questionTrigger.current?.focus(); };
+  }, [addOpen, editingQuestion]);
 
   useEffect(() => {
     if (removeQuestion) removeDialog.current?.showModal();
@@ -240,7 +251,7 @@ export function ClientQuestions() {
 
   return (
     <div className="client-questions-page">
-      {role === "freelancer" && <FreelancerReanalysis />}
+      {can("editOwnRequest") && <FreelancerReanalysis />}
       <ol className="questions-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li key={stage}>{stage}</li>
@@ -314,7 +325,7 @@ export function ClientQuestions() {
         </button>
         <Link to="/workspace/brief">
           <ArrowLeft size={16} aria-hidden="true" />
-          Continue to Brief
+          View Checklist
         </Link>
       </div>
 
@@ -563,18 +574,16 @@ export function ClientQuestions() {
         </Link>
         <Link
           className="workspace-new-button"
-          to={role === "freelancer" ? "/workspace/brief" : "/workspace/review"}
+          to="/workspace/brief"
         >
-          {role === "freelancer"
-            ? "Continue to Project Brief"
-            : "Continue to Review"}
+          Continue to Brief
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>
 
       {addOpen ? (
         <dialog
-          open
+          ref={addDialog}
           className="question-add-dialog"
           aria-labelledby="add-question-title"
           onCancel={(event) => {
@@ -639,7 +648,7 @@ export function ClientQuestions() {
 
       {editQuestion ? (
         <dialog
-          open
+          ref={editDialog}
           className="question-edit-dialog"
           aria-labelledby="edit-question-title"
           onCancel={(event) => {

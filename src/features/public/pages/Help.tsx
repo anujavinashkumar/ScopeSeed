@@ -121,7 +121,7 @@ export function Help() {
         id="workspace-status"
         tabIndex={-1}
       >
-        <span className="eyebrow">Get Started · availability</span>
+        <span className="eyebrow">Sign In · availability</span>
         <h2>
           Your project workspace <br />
           <em>is available.</em>

@@ -1,9 +1,16 @@
-.workspace-role-cards { display:grid; gap:8px; padding:0; margin:16px 0; border:0; min-width:0; text-align:left; }
+.workspace-role-cards { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:0; margin:16px 0; border:0; min-width:0; text-align:left; }
 .workspace-role-cards legend { font-weight:650; margin-bottom:10px; }
 .workspace-role-cards label { position:relative; cursor:pointer; min-width:0; }
-.workspace-role-cards input { position:absolute; left:12px; top:16px; width:18px; height:18px; margin:0; accent-color:var(--accent, #5964d8); }
-.workspace-role-cards label > span { display:grid; grid-template-columns:22px 1fr; align-items:center; gap:4px 10px; min-height:66px; padding:12px 12px 12px 40px; border:1px solid var(--border, #888); border-radius:10px; transition:border-color 180ms, background 180ms; }
-.workspace-role-cards small { grid-column:2; line-height:1.5; font-size:12px; }
-.workspace-role-cards input:checked + span { border-color:currentColor; background:var(--surface-raised, transparent); }
-.workspace-role-cards input:focus-visible + span { outline:2px solid currentColor; outline-offset:3px; }
+.workspace-role-cards input { position:absolute; left:12px; top:16px; width:18px; height:18px; margin:0; accent-color:var(--primary); }
+.workspace-role-cards label > span { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:center; gap:4px 8px; min-height:64px; padding:12px 12px 12px 40px; border:1px solid var(--border); border-radius:8px; background:var(--surface); overflow-wrap:anywhere; transition:border-color 150ms, background-color 150ms; }
+.workspace-role-cards strong { font-size:.875rem; line-height:1.4; }
+.workspace-role-cards label > span > svg { color:var(--primary); }
+.workspace-role-cards small { grid-column:2; color:var(--body); line-height:1.5; font-size:.8125rem; }
+.workspace-role-cards input:checked + span { border-color:var(--primary); box-shadow:inset 0 0 0 1px var(--primary); background:color-mix(in srgb,var(--primary) 8%,var(--surface)); }
+.workspace-role-cards input:focus-visible + span { outline:3px solid var(--focus); outline-offset:3px; }
+.workspace-role-cards:disabled label { cursor:not-allowed; }
+.workspace-role-cards input:disabled + span { opacity:.65; }
+@media (hover:hover) { .workspace-role-cards label:hover input:not(:disabled) + span { border-color:var(--primary); } }
+[data-reduced-motion="true"] .workspace-role-cards label > span { transition:none; }
+@media (forced-colors:active) { .workspace-role-cards input:checked + span { outline:2px solid Highlight; outline-offset:-3px; } }
 @media (prefers-reduced-motion:reduce) { .workspace-role-cards label > span { transition:none; } }

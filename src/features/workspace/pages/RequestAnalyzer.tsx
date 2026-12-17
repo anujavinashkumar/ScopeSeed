@@ -66,6 +66,7 @@ export function RequestAnalyzer() {
     clarificationAnswers,
     analysisResult,
     clientQuestions,
+    changeRequests,
     requestDetails,
     setRequestDetails,
     importAnalysis,
@@ -263,6 +264,10 @@ export function RequestAnalyzer() {
       return;
     }
     if (analysisPending.current || isReadingFile) return;
+    if (changeRequests.length) {
+      setValidation("Analysis replacement is unavailable while change requests are recorded because the current importer would discard them. Copy your package from Review & Copy; change-aware analysis needs integration.");
+      return;
+    }
     analysisTrigger.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement

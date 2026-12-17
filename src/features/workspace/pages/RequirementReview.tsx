@@ -1,6 +1,6 @@
 import { hasCondition } from "../utils/developerWorkspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -90,6 +90,8 @@ function HighlightedRequest({
 }
 
 export function RequirementReview() {
+  const { state } = useLocation();
+  const comparison = state?.reanalysisComparison as { request: string; before: Record<Status, number>; after: Record<Status, number> } | undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const { role, config } = useWorkingIdentity();
   const {
@@ -101,14 +103,12 @@ export function RequirementReview() {
     reviewedFindingIds,
     toggleReviewedFinding,
   } = useProject();
-  const matchingExample = draftRequest
-    ? projectExamples.find((example) => example.request === draftRequest)
-    : undefined;
-  const result: ProjectExample =
-    analysisResult ??
-    matchingExample ??
-    projectExamples.find((example) => example.id === "website") ??
-    projectExamples[0];
+  const result: ProjectExample = analysisResult ?? {
+    ...projectExamples[0],
+    title: "No analysis available",
+    request: draftRequest,
+    findings: [],
+  };
 
   const [filter, setFilter] = useState<ClassificationFilter>("all");
   const [reviewFilter, setReviewFilter] = useState<
@@ -224,8 +224,22 @@ export function RequirementReview() {
       ? 0
       : Math.round((reviewedFindingIds.size / result.findings.length) * 100);
 
+  if (!analysisResult) return <section className="freelancer-empty"><h1>No analysis available</h1><p>Analyze your request to review its evidence. No sample findings have been substituted.</p><Link to="/workspace/analyze">Analyze a request</Link></section>;
+
   return (
     <div className="requirement-review">
+      {comparison && analysisResult?.request === comparison.request &&
+        (["confirmed", "unclear", "missing"] as const).every(status =>
+          Number.isInteger(comparison.before?.[status]) && comparison.before[status] >= 0 &&
+          comparison.after?.[status] === analysisResult.findings.filter(f => f.status === status).length) && (
+        <section className="reanalysis-comparison" aria-label="Reanalysis comparison">
+          <h2>What changed after your answers</h2>
+          <p>Classification counts from the previous and new analyses. Review the evidence before accepting the updated scope.</p>
+          <table><thead><tr><th scope="col">Classification</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+            <tbody>{(["confirmed", "unclear", "missing"] as const).map(status => <tr key={status}><th scope="row">{classificationLabels[status]}</th><td>{comparison.before[status]}</td><td>{comparison.after[status]}</td></tr>)}</tbody>
+          </table>
+        </section>
+      )}
       <ol className="requirements-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li

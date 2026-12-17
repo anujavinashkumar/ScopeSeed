@@ -18,6 +18,7 @@ export function DeveloperWorkspace({ children }: { children: ReactNode }) {
       "dependencies",
       "deliverables",
       "questions",
+      "decisions",
       "brief",
       "review",
     ].includes(page) && !analysisResult;

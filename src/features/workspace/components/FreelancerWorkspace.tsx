@@ -321,6 +321,8 @@ export function FreelancerOverview({
 
 export function FreelancerReanalysis() {
   const {
+    analysisResult,
+    changeRequests,
     project,
     isSample,
     clarificationAnswers,
@@ -336,7 +338,7 @@ export function FreelancerReanalysis() {
   const trigger = useRef<HTMLButtonElement>(null);
   const answers = workspaceAnswers(clarificationAnswers, clientQuestions);
   async function reanalyze() {
-    if (pending.current || !project || isSample || !answers.length) return;
+    if (pending.current || !project || isSample || !answers.length || changeRequests.length) return;
     if (
       !window.confirm(
         "Reanalyze the original request with recorded answers? On success, the new findings replace edited outputs and reset human review. Your current work stays intact if analysis fails.",
@@ -352,7 +354,15 @@ export function FreelancerReanalysis() {
         answers,
       );
       importAnalysis(result, answers, [], requestDetails);
-      navigate("/workspace/requirements");
+      navigate("/workspace/requirements", { state: { reanalysisComparison: analysisResult ? {
+        request: result.original_request,
+        before: {
+          confirmed: analysisResult.findings.filter(f => f.status === "confirmed").length,
+          unclear: analysisResult.findings.filter(f => f.status === "unclear").length,
+          missing: analysisResult.findings.filter(f => f.status === "missing").length,
+        },
+        after: { confirmed: result.confirmed.length, unclear: result.unclear.length, missing: result.missing.length },
+      } : null } });
     } catch (cause) {
       if (cause instanceof GuestAllowanceUsed) dialog.current?.showModal();
       else
@@ -385,7 +395,7 @@ export function FreelancerReanalysis() {
         <button
           ref={trigger}
           className="workspace-secondary-action"
-          disabled={!answers.length || busy}
+          disabled={!answers.length || busy || changeRequests.length > 0}
           onClick={() => void reanalyze()}
         >
           {busy
@@ -395,6 +405,7 @@ export function FreelancerReanalysis() {
               : "Reanalyze with answers"}
         </button>
       )}
+      {!isSample && changeRequests.length > 0 && <p role="status">Reanalysis is unavailable while change requests are recorded: the current importer would discard them. Your changes and answers remain intact. Copy the package from Review & Copy while change-aware analysis is being connected.</p>}
       {busy && (
         <p role="status">
           Your existing work remains available until analysis succeeds.
