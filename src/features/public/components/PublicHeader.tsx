@@ -1,4 +1,5 @@
 import { ArrowRight, SunMoon, ChevronDown } from "lucide-react";
+import { AppearanceSelect } from "../../../shared/components/AppearanceSelect";
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Logo } from "../../../shared/components/shared";
@@ -235,7 +236,7 @@ export function PublicHeader() {
                 <SunMoon size={19} />
               </span>
               <span className="sr-only">Appearance</span>
-              <select
+              <AppearanceSelect
                 aria-label="Appearance"
                 value={appearance}
                 onChange={(event) =>
@@ -247,7 +248,7 @@ export function PublicHeader() {
                 <option value="system">System</option>
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
-              </select>
+              </AppearanceSelect>
             </label>
             <button
               type="button"

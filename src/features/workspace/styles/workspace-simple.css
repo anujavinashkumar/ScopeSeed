@@ -118,6 +118,26 @@
 .workspace-main :is(input, textarea, select) {
   scroll-margin-block: 100px;
 }
+.workspace-main {
+  --font-page: clamp(1.5rem, 2.2vw, 1.875rem);
+  --font-card: clamp(1rem, 1.4vw, 1.125rem);
+  --font-body: 1rem;
+  --font-supporting: 0.875rem;
+}
+.workspace-main h1,
+.workspace-main .professional-workspace > h2 {
+  font-size: var(--font-page);
+  line-height: 1.2;
+}
+.workspace-main h2 {
+  font-size: clamp(1.1875rem, 1.8vw, 1.375rem);
+  line-height: 1.35;
+}
+.workspace-main h3 { font-size: var(--font-card); line-height: 1.4; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 1) { background: #ddf5eb; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 2) { background: #e5effc; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 3) { background: #eee9fc; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n) { background: #fff3d6; }
 .workspace-main [id] {
   scroll-margin-top: 100px;
 }
@@ -237,18 +257,27 @@
     animation: workspace-modal-in 180ms ease-out;
   }
   .workspace-app .workspace-revealed {
-    animation: workspace-reveal 240ms ease-out both;
+    animation: workspace-reveal 480ms ease-out both;
   }
   .workspace-app .workspace-revealed:nth-child(2n) {
-    --reveal-x: 6px;
+    --reveal-x: 24px;
     --reveal-y: 0px;
+    animation-delay: 60ms;
   }
   .workspace-app .workspace-revealed:nth-child(4n) {
-    --reveal-y: -6px;
+    --reveal-x: 0px;
+    --reveal-y: -16px;
   }
   .workspace-app .workspace-revealed:nth-child(3n) {
-    --reveal-x: -6px;
+    --reveal-x: -24px;
     --reveal-y: 0px;
+    animation-delay: 120ms;
+  }
+  .workspace-app .workspace-revealed:focus-within { animation: none; }
+  @media (max-width: 767px) {
+    .workspace-app .workspace-revealed:nth-child(2n) { --reveal-x: 12px; }
+    .workspace-app .workspace-revealed:nth-child(3n) { --reveal-x: -12px; }
+    .workspace-app .workspace-revealed:nth-child(4n) { --reveal-x: 0px; }
   }
   @keyframes workspace-modal-in {
     from {
@@ -262,8 +291,8 @@
   }
   @keyframes workspace-reveal {
     from {
-      opacity: 0.6;
-      transform: translate(var(--reveal-x, 0px), var(--reveal-y, 6px));
+      opacity: 0;
+      transform: translate(var(--reveal-x, 0px), var(--reveal-y, 24px));
     }
     to {
       opacity: 1;

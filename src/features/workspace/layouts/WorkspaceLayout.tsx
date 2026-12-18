@@ -1,3 +1,4 @@
+import { AppearanceSelect } from "../../../shared/components/AppearanceSelect";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Link,
@@ -298,7 +299,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
               ) : (
                 <Monitor size={16} aria-hidden="true" />
               )}
-              <select
+              <AppearanceSelect
                 aria-label="Appearance"
                 value={appearance}
                 onChange={(event) =>
@@ -310,7 +311,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
                 <option value="system">System</option>
-              </select>
+              </AppearanceSelect>
             </label>
             {mode && (
               <span className="workspace-sample-label">
@@ -508,7 +509,10 @@ function WorkspacePageEffects({ role }: { role: string }) {
     );
     document
       .querySelectorAll("#workspace-main section")
-      .forEach((section) => observer.observe(section));
+      .forEach((section) => {
+        if (!section.querySelector("form, input, textarea, select"))
+          observer.observe(section);
+      });
     return () => observer.disconnect();
   }, [location.pathname, role]);
 
