@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -15,10 +15,11 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { RoutePending } from "../../../shared/components/RoutePending";
 import { Logo } from "../../../shared/components/shared";
 import { IndividualWorkspace } from "../components/IndividualWorkspace";
 import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
-import { ProfessionalWorkspace } from "../components/ProfessionalWorkspace";
+import { ProfessionalWorkspace, ProfessionalRequestContext, ProfessionalReportActions } from "../components/ProfessionalWorkspace";
 import { presentationRole, presentationRoleName, presentationRoles } from "../config/presentationRoles";
 import { ClientWorkspace } from "../components/ClientWorkspace";
 import { useTheme } from "../../../shared/context/ThemeContext";
@@ -32,7 +33,7 @@ import { useWorkspacePreferences } from "../../../shared/context/PreferencesCont
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 import type { CSSProperties, ReactNode } from "react";
 import { BRAND } from "../../../shared/config/brand";
-import { getAuthSession, logout } from "../../../shared/utils/auth";
+import { getAuthSession, logout, type AuthUser } from "../../../shared/utils/auth";
 import "../styles/workspace.css";
 import "../styles/freelancer.css";
 import "../styles/workspace-simple.css";
@@ -54,6 +55,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const moreDialog = useRef<HTMLDialogElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const location = useLocation();
@@ -64,6 +66,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
   const { role, config, setRole } = useWorkingIdentity();
   const { preferences, canSwitchRole, identityStatus, refreshIdentity } =
     useWorkspacePreferences();
+  const professional = ["freelancer", "developer", "agency"].includes(role);
   const groups = navigationForRole(role);
   const pageTitle =
     groups
@@ -93,10 +96,14 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
     void refreshIdentity();
   }, [refreshIdentity]);
   useEffect(() => {
-    void getAuthSession().then((session) => setLoggedIn(Boolean(session)));
+    void getAuthSession().then((session) => {
+      setAuthUser(session);
+      setLoggedIn(Boolean(session));
+    });
   }, []);
   async function handleLogout() {
     await logout().catch(() => {});
+    setAuthUser(null);
     setLoggedIn(false);
     setMode(null);
     navigate("/", { replace: true });
@@ -133,30 +140,6 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (
-      location.pathname !== "/workspace" ||
-      !window.IntersectionObserver ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("workspace-revealed");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.1 },
-    );
-    document
-      .querySelectorAll("#workspace-main section")
-      .forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [location.pathname, role, identityStatus]);
-
-  useEffect(() => {
     const bar = document.querySelector<HTMLElement>(".workspace-bottom-nav");
     const app = bar?.closest<HTMLElement>(".workspace-app");
     if (!bar || !app || !window.ResizeObserver) return;
@@ -170,22 +153,6 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
     observer.observe(bar);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (!location.hash) return;
-    const frame = requestAnimationFrame(() => {
-      let id = location.hash.slice(1);
-      try {
-        id = decodeURIComponent(id);
-      } catch {
-        /* Preserve literal IDs. */
-      }
-      document
-        .getElementById(id)
-        ?.scrollIntoView({ behavior: "auto", block: "start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [location.hash, location.pathname]);
 
   function closeMore(navigating = false) {
     setMoreOpen(false);
@@ -222,7 +189,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
               >
                 <item.icon size={18} strokeWidth={1.8} aria-hidden="true" />
                 <span>
-                  {mobile && item.label === "Dashboard"
+                  {mobile && !professional && item.label === "Dashboard"
                     ? "Home"
                     : mobile && item.label === "Documents"
                       ? "Docs"
@@ -237,6 +204,28 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
   }
 
   function identity() {
+    if (mode?.kind === "demo") {
+      return (
+        <div className="workspace-identity">
+          <UserRound size={19} aria-hidden="true" />
+          <div>
+            <strong>Demo Account</strong>
+            <span>{roleName} · Demo</span>
+          </div>
+        </div>
+      );
+    }
+    if (authUser) {
+      return (
+        <div className="workspace-identity">
+          <UserRound size={19} aria-hidden="true" />
+          <div>
+            <strong>{authUser.name}</strong>
+            <span>{role === "client" || professional ? roleName : `${roleName} · ID: ${authUser.id}`}</span>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="workspace-identity">
         <UserRound size={19} aria-hidden="true" />
@@ -359,7 +348,9 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
         <main id="workspace-main" className="workspace-main" tabIndex={-1}>
           {identityStatus === "ready" && (
             <>
-              {sections.length > 1 && location.pathname !== "/workspace" && (
+              {professional && <ProfessionalRequestContext />}
+              {professional && location.pathname === "/workspace/requirements" && <ProfessionalReportActions />}
+              {sections.length > 1 && location.pathname !== "/workspace" && !(professional && (activeItem?.label === "Clients" || location.pathname === "/workspace/history")) && (
                 <nav
                   className="workspace-sections"
                   aria-label={`${activeItem?.label} sections`}
@@ -371,42 +362,45 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                   ))}
                 </nav>
               )}
-              {role !== "general" && role !== "client" && ["/workspace", "/workspace/projects", "/workspace/responses"].includes(location.pathname) ? (
-                <ProfessionalWorkspace />
-              ) : role === "general" ? (
-                <IndividualWorkspace>
-                  <Outlet />
-                </IndividualWorkspace>
-              ) : role === "developer" ? (
-                <DeveloperWorkspace>
-                  <Outlet />
-                </DeveloperWorkspace>
-              ) : role === "client" &&
-                location.pathname !== "/workspace/settings" ? (
-                <ClientWorkspace />
+              <Suspense fallback={<RoutePending />}>
+                {role !== "general" && role !== "client" && ["/workspace", "/workspace/projects", "/workspace/responses", "/workspace/history"].includes(location.pathname) ? (
+                  <ProfessionalWorkspace />
+                ) : role === "general" ? (
+                  <IndividualWorkspace>
+                    <Outlet />
+                  </IndividualWorkspace>
+                ) : role === "developer" ? (
+                  <DeveloperWorkspace>
+                    <Outlet />
+                  </DeveloperWorkspace>
+                ) : role === "client" &&
+                  location.pathname !== "/workspace/settings" ? (
+                  <ClientWorkspace />
 
-              ) : needsAnalysis ? (
-                <section className="freelancer-empty">
-                  <h1>
-                    {isSample
-                      ? "This request is waiting for review"
-                      : "Start with your own request"}
-                  </h1>
-                  <p>
-                    {isSample
-                      ? "Custom demo requests do not receive bundled sample findings. Reset the demo to explore the prepared scope."
-                      : "Analyze a client message to create this project's findings and editable documents. No sample results have been loaded."}
-                  </p>
-                  <Link
-                    className="workspace-secondary-action"
-                    to={isSample ? "/workspace" : "/workspace/analyze"}
-                  >
-                    {isSample ? "View incoming request" : "Analyze a request"}
-                  </Link>
-                </section>
-              ) : (
-                <Outlet />
-              )}
+                ) : needsAnalysis ? (
+                  <section className="freelancer-empty">
+                    <h1>
+                      {isSample
+                        ? "This request is waiting for review"
+                        : "Start with your own request"}
+                    </h1>
+                    <p>
+                      {isSample
+                        ? "Custom demo requests do not receive bundled sample findings. Reset the demo to explore the prepared scope."
+                        : "Analyze a client message to create this project's findings and editable documents. No sample results have been loaded."}
+                    </p>
+                    <Link
+                      className="workspace-secondary-action"
+                      to={isSample ? "/workspace" : "/workspace/analyze"}
+                    >
+                      {isSample ? "View incoming request" : "Analyze a request"}
+                    </Link>
+                  </section>
+                ) : (
+                  <Outlet />
+                )}
+                <WorkspacePageEffects role={role} />
+              </Suspense>
             </>
           )}
         </main>
@@ -489,4 +483,49 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
       </dialog>
     </div>
   );
+}
+
+function WorkspacePageEffects({ role }: { role: string }) {
+  const location = useLocation();
+
+  useLayoutEffect(() => {
+    if (
+      location.pathname !== "/workspace" ||
+      !window.IntersectionObserver ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("workspace-revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 },
+    );
+    document
+      .querySelectorAll("#workspace-main section")
+      .forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [location.pathname, role]);
+
+  useLayoutEffect(() => {
+    if (!location.hash) return;
+    const frame = requestAnimationFrame(() => {
+      let id = location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        /* Preserve literal IDs. */
+      }
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.hash, location.pathname, role]);
+  return null;
 }

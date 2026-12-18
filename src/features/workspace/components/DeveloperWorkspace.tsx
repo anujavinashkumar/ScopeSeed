@@ -427,7 +427,7 @@ function DeveloperDependencies() {
 }
 
 function DeveloperChanges() {
-  const { changeRequests, isSample } = useProject();
+  const { changeRequests, isSample, updateChangeRequestStatus } = useProject();
   const groups = [
     ["Accepted for inclusion", "accepted-for-inclusion"],
     ["Pending review", "pending-review"],
@@ -440,7 +440,8 @@ function DeveloperChanges() {
         <div>
           <h1>Scope change log</h1>
           <p>
-            Read-only review. Acceptance records a decision; it does not
+            {isSample ? "Demo review." : "Read-only review."} Acceptance records a
+            decision; it does not
             automatically edit requirements or deliverables.
           </p>
         </div>
@@ -465,6 +466,22 @@ function DeveloperChanges() {
                 <h3>{c.description}</h3>
                 <p>{c.reason || "No reason recorded."}</p>
                 {c.timing && <p>Requested timing: {c.timing}</p>}
+                {isSample && (
+                  <label>
+                    Demo review status
+                    <select
+                      value={c.status}
+                      onChange={(event) =>
+                        updateChangeRequestStatus(c.id, event.target.value as typeof c.status)
+                      }
+                    >
+                      <option value="pending-review">Pending review</option>
+                      <option value="accepted-for-inclusion">Accepted for inclusion</option>
+                      <option value="needs-clarification">Needs clarification</option>
+                      <option value="not-included">Not included</option>
+                    </select>
+                  </label>
+                )}
               </article>
             ))}
           {!changeRequests.some((c) => c.status === status) && (

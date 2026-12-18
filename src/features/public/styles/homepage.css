@@ -547,6 +547,31 @@ h1 em {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+.quality-text-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.quality-mic-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+.quality-mic-button.listening {
+  border-color: var(--missing-fg);
+  background: var(--missing-bg);
+  color: var(--missing-fg);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mic-pulse {
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--missing-fg) 16%, transparent); }
+}
 .quality-clear-button {
   min-height: 44px;
   border: 0;
@@ -564,7 +589,7 @@ h1 em {
 }
 .quality-source-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .quality-source-option {

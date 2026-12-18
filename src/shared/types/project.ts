@@ -1,3 +1,5 @@
+import type { AcceptanceCriterion } from "../utils/promptReport";
+
 export type WorkflowStage = "request" | "requirements" | "brief" | "review";
 
 export interface WorkspaceProject {
@@ -56,6 +58,7 @@ export interface DeliverableItem {
   checked: boolean;
   active: boolean;
   findingId?: string;
+  acceptanceCriteria?: AcceptanceCriterion[];
   conflictWithExclusion?: boolean;
 }
 

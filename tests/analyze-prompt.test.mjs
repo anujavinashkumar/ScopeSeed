@@ -1,43 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzePrompt } from "../src/shared/utils/analyzePrompt.ts";
+import {
+  analyzePrompt,
+  analyzeUpdatedPrompt,
+} from "../src/shared/utils/analyzePrompt.ts";
 
-test("homepage analysis request forwards the exact prompt and clarification answers", async () => {
+test("analysis uses the TokenRouter-backed local API", async () => {
   const prompt = "Build a portfolio website.";
-  const clarificationAnswers = [
-    {
-      answer_id: "answer-1",
-      question_id: "portfolio-content",
-      question: "Who supplies the portfolio content?",
-      text: "I will provide the content.",
-    },
-  ];
-  const analysis = {
-    original_request: prompt,
-    goal: "Create a portfolio website brief.",
-    readiness: "ready",
-    counts: { confirmed: 1, unclear: 0, missing: 0 },
-    confirmed: [
-      {
-        id: "portfolio-website",
-        title: "Build a portfolio website",
-        detail: "The requested deliverable is a portfolio website.",
-        evidence: [
-          {
-            source: "request",
-            quote: "Build a portfolio website.",
-            occurrence: 1,
-          },
-        ],
-      },
-    ],
-    unclear: [],
-    missing: [],
-    questions: [],
-    brief: [],
-    deliverables: [],
-    developer_defaults: [],
-  };
   const originalFetch = globalThis.fetch;
   let requestUrl;
   let requestBody;
@@ -45,17 +14,60 @@ test("homepage analysis request forwards the exact prompt and clarification answ
     requestUrl = url;
     requestBody = JSON.parse(options.body);
     return {
-      ok: true,
-      json: async () => ({ analysis }),
+      ok: false,
+      status: 503,
+      json: async () => ({
+        error: "TokenRouter is selected. Set TOKENROUTER_API_KEY.",
+      }),
     };
   };
 
   try {
-    const result = await analyzePrompt(prompt, clarificationAnswers);
+    await assert.rejects(analyzePrompt(prompt), /TOKENROUTER_API_KEY/u);
     assert.equal(requestUrl, "/api/analyze");
-    assert.equal(requestBody.text, prompt);
-    assert.deepEqual(requestBody.clarificationAnswers, clarificationAnswers);
-    assert.deepEqual(result, analysis);
+    assert.deepEqual(requestBody, { text: prompt, clarificationAnswers: [] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("answered questions use the updated TokenRouter-backed analysis route", async () => {
+  const prompt = "Build a portfolio website.";
+  const clarificationAnswers = [
+    {
+      answer_id: "answer-1",
+      question_id: "content-source",
+      question: "Who supplies the portfolio content?",
+      text: "I will provide the content.",
+    },
+  ];
+  const originalFetch = globalThis.fetch;
+  let requestUrl;
+  let requestBody;
+  globalThis.fetch = async (url, options) => {
+    requestUrl = url;
+    requestBody = JSON.parse(options.body);
+    return {
+      ok: false,
+      status: 503,
+      json: async () => ({ error: "TokenRouter service unavailable." }),
+    };
+  };
+
+  try {
+    await assert.rejects(
+      analyzeUpdatedPrompt(prompt, []),
+      /Answer at least one clarification question/u,
+    );
+    await assert.rejects(
+      analyzePrompt(prompt, clarificationAnswers),
+      /TokenRouter service unavailable/u,
+    );
+    assert.equal(requestUrl, "/api/analyze/updated");
+    assert.deepEqual(requestBody, {
+      originalInput: prompt,
+      clarificationAnswers,
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -119,9 +119,12 @@
 .auth-demo-page .auth-page { background:transparent; }
 .auth-demo-page .auth-main { padding:28px var(--auth-gutter) 0; }
 .auth-demo-page .auth-shell { width:min(var(--auth-shell-width),100%); grid-template-columns:minmax(0,1fr) minmax(0,var(--auth-column-width)); gap:clamp(28px,5vw,64px); }
-.auth-demo-page .auth-story h1 { font-size:clamp(2.25rem,3.7vw,3.5rem); line-height:1.1; margin-block:12px 16px; }
-.auth-demo-page .auth-story > p { font-size:1rem; line-height:1.6; }
-.auth-demo-page .auth-benefits { margin-top:20px; gap:12px; }
+.auth-demo-page .auth-story { align-self:center; transform:translateY(-8px); }
+.auth-demo-page .auth-eyebrow { font-size:.7rem; }
+.auth-demo-page .auth-story h1 { max-width:9ch; font-size:clamp(2rem,3.2vw,3rem); line-height:1.08; margin-block:10px 14px; }
+.auth-demo-page .auth-story > p { max-width:430px; font-size:.9rem; line-height:1.55; }
+.auth-demo-page .auth-benefits { max-width:430px; margin-top:16px; gap:10px; }
+.auth-demo-page .auth-benefits span { font-size:.78rem; }
 .auth-demo-page .auth-benefits svg { flex-shrink:0; }
 .auth-demo-page .auth-card { width:100%; max-width:var(--auth-column-width); min-width:0; padding:24px 28px 20px; border-bottom:0; border-radius:14px 14px 0 0; box-shadow:none; background:var(--surface); }
 .auth-demo-page .auth-card-heading h2 { font-size:1.75rem; line-height:1.2; }

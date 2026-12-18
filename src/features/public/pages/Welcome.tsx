@@ -15,7 +15,7 @@ import {
 import type { WorkingIdentity } from "../../../shared/types/preferences";
 import { routes } from "../../../app/routes";
 import { BRAND } from "../../../shared/config/brand";
-import "../../workspace/styles/onboarding.css";
+import "../styles/onboarding.css";
 
 const appearanceOptions = [
   { value: "light", label: "Light", icon: Sun },

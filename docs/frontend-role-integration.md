@@ -143,7 +143,7 @@ Phase status: public presentation and prepared role composition are implemented;
 
 Modified files in this follow-up (relative to the existing staged work):
 
-- `src/features/auth/components/AuthDemoPage.tsx`, `DemoAccess.tsx`
+- `src/features/auth/pages/AuthDemoPage.tsx`, `src/features/auth/components/DemoAccess.tsx`
 - `src/features/public/pages/Home.tsx`, `Help.tsx`; `src/features/public/data/helpContent.ts`
 - `src/features/workspace/components/ClientWorkspace.tsx`, `DeveloperWorkspace.tsx`, `FreelancerWorkspace.tsx`
 - `src/features/workspace/layouts/WorkspaceLayout.tsx`

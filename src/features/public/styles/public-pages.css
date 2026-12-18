@@ -161,8 +161,3 @@ textarea:focus-visible {
     min-height: 0;
   }
 }
-.route-status {
-  min-height: 9rem;
-  padding-block: 2rem;
-  color: var(--muted);
-}

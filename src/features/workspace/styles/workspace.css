@@ -1,6 +1,7 @@
 .workspace-app {
   --workspace-accent: #32b8ae;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   display: grid;

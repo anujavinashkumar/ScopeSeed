@@ -15,11 +15,12 @@ export function workspaceAnalysis(
   dismissed: string[],
 ) {
   const excluded = new Set(dismissed);
-  const exclusionIds = new Set(
-    analysis.brief
+  const exclusionIds = new Set([
+    ...analysis.brief
       .filter((item) => /exclusion|out.of.scope/i.test(item.label))
       .flatMap((item) => item.finding_ids),
-  );
+    ...analysis.exclusions.map((item) => item.finding_id),
+  ]);
   const findings: ProjectExample["findings"] = (
     ["confirmed", "unclear", "missing"] as const
   ).flatMap((status) =>
@@ -56,6 +57,7 @@ export function workspaceAnalysis(
     summary: analysis.goal,
     request: analysis.original_request,
     findings,
+    qualityScore: analysis.prompt_score,
   };
   const sections: BriefDraft["sections"] = [
     {
@@ -86,6 +88,53 @@ export function workspaceAnalysis(
               : "source-confirmed",
       });
     });
+  analysis.exclusions
+    .filter(
+      (item) =>
+        !excluded.has(item.finding_id) &&
+        !analysis.brief.some(
+          (briefItem) =>
+            /exclusion|out.of.scope/i.test(briefItem.label) &&
+            briefItem.finding_ids.includes(item.finding_id),
+        ),
+    )
+    .forEach((item, index) => {
+      const text = `${item.scope}\nSource: ${item.evidenceQuote}`;
+      sections.push({
+        id: `scope-exclusion-${index}`,
+        title: "Out of scope",
+        text,
+        originalText: text,
+        findingId: item.finding_id,
+        origin: "out-of-scope",
+      });
+    });
+  analysis.technical_dependencies.forEach((item, index) => {
+    if (!visible(item.finding_ids)) return;
+    const text = `${item.purpose}\nStatus: ${item.status}`;
+    sections.push({
+      id: `technical-dependency-${index}`,
+      title: `Technical dependency: ${item.name}`,
+      text,
+      originalText: text,
+      findingId: item.finding_ids.find((id) => !excluded.has(id)),
+      origin:
+        item.status === "Confirmed" && item.question_ids.length === 0
+          ? "source-confirmed"
+          : "unclear",
+    });
+  });
+  analysis.handoff_documentation.forEach((item, index) => {
+    if (!visible(item.finding_ids)) return;
+    sections.push({
+      id: `handoff-${index}`,
+      title: item.section,
+      text: item.content,
+      originalText: item.content,
+      findingId: item.finding_ids.find((id) => !excluded.has(id)),
+      origin: item.question_ids.length ? "unclear" : "source-confirmed",
+    });
+  });
   if (answers.length) {
     const text = answers.map((a) => `${a.question}\n${a.text}`).join("\n\n");
     sections.push({
@@ -154,6 +203,7 @@ export function workspaceAnalysis(
         checked: false,
         active: true,
         findingId: item.finding_ids.find((id) => !excluded.has(id)),
+        acceptanceCriteria: item.acceptance_criteria,
       };
     });
   const questions: ClientQuestion[] = analysis.questions

@@ -57,7 +57,27 @@ test("password registration and login create secure cookie sessions", async () =
       }),
     });
     assert.equal(registerResponse.status, 200);
-    assert.equal((await registerResponse.json()).user.role, "client");
+    const registeredUser = (await registerResponse.json()).user;
+    assert.equal(registeredUser.role, "client");
+    assert.equal(registeredUser.name, "Test User");
+    assert.match(
+      registeredUser.id,
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+
+    const secondUserResponse = await fetch(`${base}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "second@example.com",
+        password: "another-correct-password",
+        name: "Second User",
+        role: "freelancer",
+      }),
+    });
+    assert.equal(secondUserResponse.status, 200);
+    const secondUser = (await secondUserResponse.json()).user;
+    assert.notEqual(secondUser.id, registeredUser.id);
     const cookie = registerResponse.headers.get("set-cookie")?.split(";")[0];
     assert.match(cookie ?? "", /^scopeseed_session=/);
 
@@ -65,6 +85,7 @@ test("password registration and login create secure cookie sessions", async () =
       headers: { cookie },
     });
     assert.equal(sessionResponse.status, 200);
+    assert.equal((await sessionResponse.json()).user.name, "Test User");
 
     const badLogin = await fetch(`${base}/api/auth/login`, {
       method: "POST",
@@ -95,6 +116,9 @@ test("password registration and login create secure cookie sessions", async () =
       }),
     });
     assert.equal(loginResponse.status, 200);
+    const loggedInUser = (await loginResponse.json()).user;
+    assert.equal(loggedInUser.id, registeredUser.id);
+    assert.equal(loggedInUser.name, "Test User");
 
     const loginCookie = loginResponse.headers.get("set-cookie")?.split(";")[0];
     const logoutResponse = await fetch(`${base}/api/auth/logout`, {

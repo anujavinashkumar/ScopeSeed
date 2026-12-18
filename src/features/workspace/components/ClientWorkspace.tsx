@@ -1,32 +1,23 @@
 import { WorkspaceUnavailable } from "../pages/WorkspaceUnavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Clipboard, Link2, Plus } from "lucide-react";
+import { ArrowRight, Plus, X } from "lucide-react";
 import { useProject } from "../../../shared/context/ProjectContext";
-import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
+import { Tabs } from "../../../shared/components/shared";
 import {
   demoFreelancer,
   validateClientRequest,
 } from "../utils/clientWorkspace";
 import { extractPdfText } from "../../../shared/utils/extractPdfText";
 import { extractDocxText } from "../../../shared/utils/extractDocxText";
-import {
-  GuestAllowanceUsed,
-} from "../../../shared/utils/guestAnalysis";
+import { GuestAllowanceUsed } from "../../../shared/utils/guestAnalysis";
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
 import "../styles/client.css";
-
-const statusLabels = {
-  pending: "Waiting for freelancer review",
-  accepted: "Request accepted for review",
-  declined: "Request declined",
-  clarification: "Freelancer needs more detail",
-};
 
 export function ClientWorkspace() {
   const { pathname, hash } = useLocation();
   const page = pathname.split("/")[2] ?? "";
-  const { clientWorkspace } = useProject();
+  const { clientWorkspace, isSample } = useProject();
   const connectionDialog = useRef<HTMLDialogElement>(null);
   const connectionButton = useRef<HTMLButtonElement>(null);
   const initiallyConnected = useRef(clientWorkspace.connected);
@@ -41,21 +32,76 @@ export function ClientWorkspace() {
   }, [clientWorkspace.connected]);
   return (
     <div className="client-workspace">
-      <button ref={connectionButton} type="button" className="workspace-text-action" onClick={() => connectionDialog.current?.showModal()}>{clientWorkspace.connected ? "Connection details" : "Connect Developer"}</button>
-      <dialog ref={connectionDialog} className="client-connect-dialog" aria-label="Connect Developer" onClose={() => connectionButton.current?.focus()} onClick={event => { if (event.target === event.currentTarget) connectionDialog.current?.close(); }}>
-        <button type="button" className="workspace-secondary-action" onClick={() => connectionDialog.current?.close()}>Close connection dialog</button>
-        <ConnectFreelancer />
+      <dialog
+        ref={connectionDialog}
+        className="client-connect-dialog"
+        aria-labelledby="client-connect-title"
+        onClose={() => connectionButton.current?.focus()}
+        onClick={(event) => {
+          if (event.target === event.currentTarget)
+            connectionDialog.current?.close();
+        }}
+      >
+        <button
+          type="button"
+          className="client-dialog-close"
+          aria-label="Close connection dialog"
+          onClick={() => connectionDialog.current?.close()}
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+        <ConnectFreelancer
+          onConnected={() => connectionDialog.current?.close()}
+        />
       </dialog>
-      {!page ? (
-        <ClientDashboard />
-      ) : page === "projects" ? (
-        <ClientDashboard projects />
+      {!page || page === "projects" ? (
+        <section className="client-home" aria-label="Developer connection">
+          <div className="client-developer-row">
+            <span className="client-developer-avatar" aria-hidden="true">
+              {clientWorkspace.connected && isSample ? "SF" : "?"}
+            </span>
+            <div className="client-developer-details">
+              <h1>
+                {clientWorkspace.connected
+                  ? isSample
+                    ? demoFreelancer.name
+                    : "Connected developer"
+                  : "No developer connected"}
+              </h1>
+              {clientWorkspace.connected && isSample && (
+                <p>Demo code: {demoFreelancer.code}</p>
+              )}
+              {clientWorkspace.connected && !isSample && (
+                <p>Developer details unavailable.</p>
+              )}
+              <p className="client-connection-status">
+                {clientWorkspace.connected
+                  ? isSample
+                    ? "Connected · demo only"
+                    : "Connected"
+                  : "Connect a developer to share requirements."}
+              </p>
+            </div>
+            <button
+              ref={connectionButton}
+              type="button"
+              className="workspace-secondary-action"
+              onClick={() => connectionDialog.current?.showModal()}
+            >
+              {clientWorkspace.connected
+                ? "Change Developer"
+                : "Connect Developer"}
+            </button>
+          </div>
+          <Link className="workspace-new-button" to="/workspace/analyze">
+            <Plus size={18} aria-hidden="true" />
+            Start New Request
+          </Link>
+        </section>
       ) : ["new", "analyze"].includes(page) ? (
         <ClientRequest />
-      ) : page === "questions" ? (
-        <ClientAnswers />
-      ) : page === "changes" ? (
-        <ClientChanges />
+      ) : ["questions", "changes"].includes(page) ? (
+        <ClientInteraction changes={page === "changes"} />
       ) : ["requirements", "review"].includes(page) ? (
         <ClientScope />
       ) : (
@@ -68,135 +114,38 @@ export function ClientWorkspace() {
   );
 }
 
-function ClientDashboard({ projects = false }: { projects?: boolean }) {
-  const { preferences } = useWorkspacePreferences();
-  const {
-    project,
-    clientQuestions,
-    clientWorkspace,
-    demoRequestStatus,
-    changeRequests,
-    analysisResult,
-  } = useProject();
-  const answered = clientQuestions.filter(
-    (q) => q.active && q.response.trim(),
+function ClientInteraction({ changes }: { changes: boolean }) {
+  const navigate = useNavigate();
+  const { clientQuestions } = useProject();
+  const unanswered = clientQuestions.filter(
+    (question) => question.active && !question.response.trim(),
   ).length;
-  const total = clientQuestions.filter((q) => q.active).length;
   return (
-    <>
-      <header className="client-heading">
-        <div>
-          <span className="workspace-section-label">
-            Your project, together
-          </span>
-          <h1>
-            {projects
-              ? "My projects"
-              : preferences.displayName
-                ? `Hello, ${preferences.displayName}`
-                : "Your project"}
-          </h1>
-          <p>Share your idea. Answer a few questions. Know what comes next.</p>
+    <section className="client-interaction" aria-label="Interaction">
+      <h1>Interaction</h1>
+      <Tabs
+        id="client-interaction"
+        labels={[
+          `Questions & Answers (${unanswered} unanswered)`,
+          "Request Changes",
+        ]}
+        selected={changes ? 1 : 0}
+        onSelect={(index) =>
+          navigate(index ? "/workspace/changes" : "/workspace/questions")
+        }
+      >
+        <div hidden={changes} className="client-tab-content">
+          <ClientAnswers />
         </div>
-        <Link className="workspace-new-button" to="/workspace/new">
-          <Plus size={18} aria-hidden="true" />
-          Start New Request
-        </Link>
-      </header>
-
-      <section className="client-section">
-        <h2>{project?.title || "Your first project starts with an idea"}</h2>
-        {project ? (
-          <>
-            <p>
-              {clientWorkspace.submitted
-                ? statusLabels[demoRequestStatus]
-                : analysisResult
-                  ? "Draft scope ready to explore"
-                  : "Waiting for scope review"}
-            </p>
-            {total > 0 && (
-              <>
-                <label htmlFor="client-progress">
-                  {answered} of {total} questions answered
-                </label>
-                <progress id="client-progress" max={total} value={answered} />
-              </>
-            )}
-            <div className="client-actions">
-              <Link
-                to={
-                  total > answered
-                    ? "/workspace/questions"
-                    : "/workspace/review"
-                }
-                className="workspace-secondary-action"
-              >
-                {total > answered
-                  ? "Answer your questions"
-                  : "Review your scope"}
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </div>
-          </>
-        ) : (
-          <>
-            <p>
-              You do not need a finished plan. Tell us what you want to make,
-              who it is for, or what problem it should solve.
-            </p>
-            <Link to="/workspace/analyze">Describe your idea</Link>
-          </>
-        )}
-      </section>
-      <section className="client-section">
-        <h2>What needs your attention</h2>
-        <ul className="client-next">
-          {!clientWorkspace.connected && (
-            <li>
-              Ask your freelancer for their connection code.{" "}
-              <Link to="/workspace/projects#connect-freelancer">
-                Connection details
-              </Link>
-            </li>
-          )}
-          {total > answered && (
-            <li>
-              <Link to="/workspace/questions">
-                Share answers to {total - answered} questions
-              </Link>
-              . It is okay to say you are unsure.
-            </li>
-          )}
-          {analysisResult && (
-            <li>
-              <Link to="/workspace/review">
-                Read what is included and what still needs a decision
-              </Link>
-              .
-            </li>
-          )}
-          {changeRequests.length > 0 && (
-            <li>
-              <Link to="/workspace/changes">
-                Check your {changeRequests.length} change request
-                {changeRequests.length === 1 ? "" : "s"}
-              </Link>
-              .
-            </li>
-          )}
-          {!project && (
-            <li>
-              Start with a short description. You can add details as you go.
-            </li>
-          )}
-        </ul>
-      </section>
-    </>
+        <div hidden={!changes} className="client-tab-content">
+          <ClientChanges />
+        </div>
+      </Tabs>
+    </section>
   );
 }
 
-function ConnectFreelancer() {
+function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
   const { isSample, clientWorkspace, setClientWorkspace } = useProject();
   const [code, setCode] = useState("");
   const [found, setFound] = useState(false);
@@ -205,7 +154,7 @@ function ConnectFreelancer() {
   const pending = useRef(false);
   async function lookup(event: FormEvent) {
     event.preventDefault();
-    if (pending.current) return;
+    if (pending.current || !isSample) return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -218,99 +167,62 @@ function ConnectFreelancer() {
     setBusy(false);
   }
   return (
-    <section
-      className="client-section client-connection"
-      id="connect-freelancer"
-    >
-      <h2>
-        <Link2 size={18} aria-hidden="true" />
-        {clientWorkspace.connected && isSample
-          ? "Your connected developer"
-          : "Connect Developer"}
-      </h2>
-      {!isSample ? (
-        <p>
-          Freelancer connections are not available yet. You can prepare and
-          keep your idea here; nothing will be sent to a developer.
-        </p>
-      ) : clientWorkspace.connected ? (
-        <>
+    <section className="client-connection" id="connect-freelancer">
+      <h2 id="client-connect-title">Connect with your developer</h2>
+      <p>
+        {isSample
+          ? `Use ${demoFreelancer.code} to try a sample connection.`
+          : "Enter your developer’s registered mobile number."}
+      </p>
+      <form onSubmit={(event) => void lookup(event)}>
+        <label htmlFor="freelancer-code">
+          {isSample ? "Demo developer code" : "Developer mobile number"}
+        </label>
+        <div className="client-input-row">
+          <input
+            id="freelancer-code"
+            type={isSample ? "text" : "tel"}
+            inputMode={isSample ? "text" : "tel"}
+            autoComplete={isSample ? "off" : "tel"}
+            value={code}
+            maxLength={80}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setFound(false);
+              setError("");
+            }}
+            aria-describedby="connection-feedback"
+            disabled={busy}
+            required
+          />
+          <button className="workspace-new-button" disabled={busy || !isSample}>
+            {busy ? "Finding…" : "Find Developer"}
+          </button>
+        </div>
+      </form>
+      <p id="connection-feedback" role={error ? "alert" : "status"}>
+        {error ||
+          (!isSample
+            ? "Developer lookup and connection are not available yet. Your current connection will be kept."
+            : "Demo only. No real account will be connected.")}
+      </p>
+      {found && (
+        <div className="client-confirm">
           <strong>{demoFreelancer.name}</strong>
           <p>
             {demoFreelancer.description} · {demoFreelancer.code}
           </p>
-          <p className="client-note">
-            Connected in this demo only. Switch to Freelancer / Developer in the header to
-            see the same project.
-          </p>
-        </>
-      ) : (
-        <>
-          <p>
-            Try the sample code <code>{demoFreelancer.code}</code>. This will
-            not connect a real account.
-          </p>
-          <form onSubmit={(e) => void lookup(e)}>
-            <label htmlFor="freelancer-code">Developer code</label>
-            <div className="client-input-row">
-              <input
-                id="freelancer-code"
-                value={code}
-                maxLength={80}
-                onChange={(e) => {
-                  setCode(e.target.value);
-                  setFound(false);
-                  setError("");
-                }}
-                autoComplete="off"
-                aria-describedby="connection-feedback"
-                disabled={busy}
-              />
-              <button
-                type="button"
-                className="workspace-secondary-action"
-                disabled={busy}
-                onClick={async () => {
-                  try {
-                    setCode(await navigator.clipboard.readText());
-                    setFound(false);
-                    setError("");
-                  } catch {
-                    setError(
-                      "Clipboard access is unavailable. Paste or type the code into the field.",
-                    );
-                  }
-                }}
-              >
-                <Clipboard size={16} aria-hidden="true" />
-                Paste
-              </button>
-              <button className="workspace-secondary-action" disabled={busy}>
-                {busy ? "Looking up…" : "Find freelancer"}
-              </button>
-            </div>
-          </form>
-          <p id="connection-feedback" role={error ? "alert" : "status"}>
-            {error || (busy ? "Checking the sample freelancer code…" : "")}
-          </p>
-          {found && (
-            <div className="client-confirm">
-              <strong>{demoFreelancer.name}</strong>
-              <p>
-                {demoFreelancer.description} · {demoFreelancer.code}
-              </p>
-              <p>Is this the sample freelancer you want to connect with?</p>
-              <button
-                className="workspace-new-button"
-                onClick={() =>
-                  setClientWorkspace({ ...clientWorkspace, connected: true })
-                }
-              >
-                Confirm demo connection
-              </button>
-            </div>
-          )}
-        </>
+          <button
+            type="button"
+            className="workspace-new-button"
+            onClick={() => {
+              setClientWorkspace({ ...clientWorkspace, connected: true });
+              onConnected();
+            }}
+          >
+            Confirm Connection
+          </button>
+        </div>
       )}
     </section>
   );
@@ -436,12 +348,7 @@ function ClientRequest() {
   }
   return (
     <>
-      <header className="client-heading">
-        <div>
-          <h1>Tell us about your idea</h1>
-          <p>A rough idea is enough. Leave anything you do not know blank.</p>
-        </div>
-      </header>
+      <h1>Requirements</h1>
       <GuestRegistrationDialog
         dialogRef={dialog}
         onClose={() => {
@@ -450,21 +357,21 @@ function ClientRequest() {
         }}
       />
       <form
-        className="client-form client-section"
+        className="client-form client-request-form"
         onSubmit={(e) => void submit(e)}
         aria-busy={busy}
       >
         <fieldset disabled={busy}>
           <legend>Your project request</legend>
           <label>
-            Project title <span>Optional</span>
+            Project name <span>Optional</span>
             <input
               value={draft.title}
               maxLength={160}
               onChange={(e) => update("title", e.target.value)}
             />
           </label>
-          <label htmlFor="client-idea">What would you like to make?</label>
+          <label htmlFor="client-idea">Describe your requirements</label>
           <textarea
             id="client-idea"
             value={draft.description}
@@ -488,28 +395,10 @@ function ClientRequest() {
               }}
             />
           </label>
-          <p role="status">{fileStatus}</p>
-          <div className="client-two-fields">
-            <label>
-              Preferred deadline <span>Optional</span>
-              <input
-                type="date"
-                value={draft.deadline}
-                onChange={(e) => update("deadline", e.target.value)}
-              />
-            </label>
-            <label>
-              Budget or range <span>Optional · include currency</span>
-              <input
-                value={draft.budget}
-                maxLength={160}
-                onChange={(e) => update("budget", e.target.value)}
-                placeholder="For example, ₹20,000–30,000"
-              />
-            </label>
-          </div>
+          {fileStatus && <p role="status">{fileStatus}</p>}
           <label>
-            Reference links <span>Optional · one address per line</span>
+            PDF Link / Reference Link{" "}
+            <span>Optional · one address per line</span>
             <textarea
               rows={3}
               value={draft.references}
@@ -531,19 +420,13 @@ function ClientRequest() {
                 ? "This request is already submitted in the demo. Edit it to submit a replacement."
                 : "")}
         </p>
-        {isSample && <button
+        <button
           ref={trigger}
           className="workspace-new-button"
-          disabled={busy || submitted}
+          disabled={busy || submitted || !isSample}
         >
-          {busy
-            ? "Please wait…"
-            : isSample
-              ? "Submit demo request"
-              : error
-                ? "Retry analysis"
-                : "Analyze my idea"}
-        </button>}
+          {busy ? "Please wait…" : "Submit Requirements"}
+        </button>
         {submitted && (
           <Link
             className="workspace-secondary-action"
@@ -618,17 +501,21 @@ function ClientAnswers() {
     <>
       <header className="client-heading">
         <div>
-          <h1>A few questions about your idea</h1>
+          <h2>Questions &amp; Answers</h2>
           <p>Answer what you can. “Unsure” is a useful answer too.</p>
         </div>
       </header>
       {!questions.length ? (
-        <EmptyScope />
+        <p>
+          No developer questions yet. New questions will appear here when
+          available.
+        </p>
       ) : (
         <form className="client-form" onSubmit={submit}>
           <section className="client-section">
             <label htmlFor="answer-progress">
-              {count} of {questions.length} answers ready
+              {questions.length - count} unanswered · {count} of{" "}
+              {questions.length} answers ready
             </label>
             <progress
               id="answer-progress"
@@ -643,7 +530,10 @@ function ClientAnswers() {
             </p>
           </section>
           {questions.map((q, index) => (
-            <section className="client-section" key={q.id}>
+            <section
+              className={`client-section${response(q.id, q.response).trim() ? "" : " client-question-pending"}`}
+              key={q.id}
+            >
               <label htmlFor={`answer-${q.id}`}>
                 <span className="client-note">
                   Question {index + 1}
@@ -670,6 +560,9 @@ function ClientAnswers() {
                   ))}
                 </div>
               ) : null}
+              {q.response.trim() && (
+                <p className="client-note">Previous answer: {q.response}</p>
+              )}
               <textarea
                 id={`answer-${q.id}`}
                 rows={3}
@@ -699,6 +592,21 @@ function ClientAnswers() {
           </div>
         </form>
       )}
+      {clientQuestions.some(
+        (question) => !question.active && question.response.trim(),
+      ) && (
+        <section className="client-section" aria-label="Previous answers">
+          <h2>Previous answers</h2>
+          {clientQuestions
+            .filter((question) => !question.active && question.response.trim())
+            .map((question) => (
+              <article className="client-change" key={question.id}>
+                <strong>{question.wording}</strong>
+                <p>{question.response}</p>
+              </article>
+            ))}
+        </section>
+      )}
     </>
   );
 }
@@ -725,13 +633,8 @@ function EmptyScope() {
 }
 
 function ClientScope() {
-  const {
-    analysisResult,
-    project,
-    deliverables,
-    clientWorkspace,
-    isSample,
-  } = useProject();
+  const { analysisResult, project, deliverables, clientWorkspace, isSample } =
+    useProject();
   const [copyMessage, setCopyMessage] = useState("");
   if (!analysisResult)
     return (
@@ -914,7 +817,7 @@ function ClientChanges() {
     <>
       <header className="client-heading">
         <div>
-          <h1>Request a change</h1>
+          <h2>Request Changes</h2>
           <p>
             New ideas are welcome. Your freelancer needs to review their effect
             on the project first.

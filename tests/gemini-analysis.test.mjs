@@ -22,6 +22,12 @@ const modelAnalysis = {
   original_request: input,
   goal: "Prepare a verifiable brief for a booking website.",
   readiness: "needs_answers",
+  prompt_score: {
+    clarity: 70,
+    completeness: 55,
+    specificity: 60,
+    feedback: "Add the launch year and budget range.",
+  },
   counts: { confirmed: 1, unclear: 1, missing: 1 },
   confirmed: [
     {
@@ -35,6 +41,7 @@ const modelAnalysis = {
           occurrence: 1,
         },
       ],
+      evidenceQuote: "Please build a booking website.",
     },
   ],
   unclear: [
@@ -51,6 +58,7 @@ const modelAnalysis = {
           occurrence: 1,
         },
       ],
+      evidenceQuote: "ideally ASAP.",
       question_ids: ["delivery-year"],
     },
   ],
@@ -60,9 +68,13 @@ const modelAnalysis = {
       title: "Project budget",
       detail: "A budget is needed to verify the proposed project scope.",
       evidence: [],
+      evidenceQuote: "",
       question_ids: ["budget-needed"],
     },
   ],
+  conditionals: [],
+  conflicts: [],
+  exclusions: [],
   questions: [
     {
       id: "delivery-year",
@@ -107,6 +119,8 @@ const modelAnalysis = {
       ],
     },
   ],
+  technical_dependencies: [],
+  handoff_documentation: [],
   developer_defaults: [
     {
       decision: "Implementation details",
@@ -119,6 +133,15 @@ test("analysis validates the build brief, references, and exact source evidence"
   assert.deepEqual(
     validatePromptAnalysis(modelAnalysis, input, clarificationAnswers),
     modelAnalysis,
+  );
+});
+
+test("analysis rejects prompt quality scores outside the scoreboard rubric", () => {
+  const invalidScore = structuredClone(modelAnalysis);
+  invalidScore.prompt_score.clarity = 101;
+  assert.throws(
+    () => validatePromptAnalysis(invalidScore, input, clarificationAnswers),
+    /invalid prompt quality score/u,
   );
 });
 
@@ -188,7 +211,64 @@ test("analysis rejects incorrect counts, unresolved references, and readiness", 
         input,
         clarificationAnswers,
       ),
-    /evidence in an invalid category/u,
+    /evidenceQuote/u,
+  );
+});
+
+test("evidenceQuote verification allows whitespace normalization but rejects fabricated quotes", () => {
+  const source = input.replace("booking website", "booking   website");
+  const normalizedEvidence = structuredClone(modelAnalysis);
+  normalizedEvidence.original_request = source;
+  assert.deepEqual(
+    validatePromptAnalysis(normalizedEvidence, source, clarificationAnswers)
+      .confirmed[0].evidenceQuote,
+    "Please build a booking website.",
+  );
+
+  const fabricatedQuote = structuredClone(modelAnalysis);
+  fabricatedQuote.confirmed[0].evidenceQuote = "Build a mobile application.";
+  assert.throws(
+    () => validatePromptAnalysis(fabricatedQuote, input, clarificationAnswers),
+    /evidenceQuote/u,
+  );
+});
+
+test("conditional, conflict, and exclusion metadata require verified source quotes", () => {
+  const enriched = structuredClone(modelAnalysis);
+  enriched.conditionals.push({
+    id: "conditional-launch",
+    finding_id: "delivery-timing",
+    condition: "June launch date",
+    trigger: "The launch date is accepted",
+    impact: "The delivery schedule must be set",
+    evidenceQuote: "Ship by June",
+    question_ids: ["delivery-year"],
+  });
+  enriched.conflicts.push({
+    id: "conflict-timing",
+    finding_id: "delivery-timing",
+    topic: "Delivery timing",
+    explanation: "The requested timing includes two incompatible targets.",
+    evidenceQuote: "Ship by June",
+    conflictingEvidenceQuote: "ideally ASAP.",
+    question_ids: ["delivery-year"],
+  });
+  enriched.exclusions.push({
+    id: "exclusion-booking",
+    finding_id: "booking-site",
+    scope: "Booking website",
+    evidenceQuote: "Please build a booking website.",
+  });
+  assert.equal(
+    validatePromptAnalysis(enriched, input, clarificationAnswers).conflicts
+      .length,
+    1,
+  );
+
+  enriched.conflicts[0].conflictingEvidenceQuote = "Within two days.";
+  assert.throws(
+    () => validatePromptAnalysis(enriched, input, clarificationAnswers),
+    /two distinct, verified source quotes/u,
   );
 });
 
@@ -221,11 +301,12 @@ test("Gemini receives the build-brief prompt and both input sources", async () =
   );
   assert.equal(GEMINI_MODEL, "gemini-flash-latest");
   assert.equal(request.model, GEMINI_MODEL);
+  assert.equal(request.generation_config.temperature, 0.85);
   assert.equal(request.response_format.mime_type, "application/json");
   assert.equal(request.response_format.schema.type, "object");
   assert.equal(request.store, false);
   assert.match(request.system_instruction, /You are ScopeSeed/u);
-  assert.match(request.system_instruction, /Return valid JSON only/u);
+  assert.match(request.system_instruction, /Return only JSON/u);
   assert.ok(!request.system_instruction.includes("{{USER_REQUEST}}"));
   assert.ok(!request.system_instruction.includes("{{CLARIFICATION_ANSWERS}}"));
   assert.deepEqual(JSON.parse(request.input), {
@@ -258,15 +339,250 @@ test("Gemini reads report text from Interactions API model-output steps", async 
   assert.deepEqual(analysis, modelAnalysis);
 });
 
-test("analysis retries the same prompt with the fallback OpenAI model after a timeout", async () => {
+test("analysis uses TokenRouter Chat Completions with the configured model", async () => {
+  let requestUrl;
+  let requestOptions;
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    tokenRouterApiKey: "test-tokenrouter-key",
+    tokenRouterBaseUrl: "https://api.tokenrouter.com/v1/",
+    tokenRouterModels: ["google/gemini-4-neon"],
+    openAIApiKey: "test-openai-key",
+    geminiApiKey: "test-gemini-key",
+    fetchImpl: async (url, options) => {
+      requestUrl = url;
+      requestOptions = options;
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: { content: JSON.stringify(modelAnalysis) },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  const request = JSON.parse(requestOptions.body);
+  assert.equal(result.provider, "tokenrouter");
+  assert.equal(result.model, "google/gemini-4-neon");
+  assert.deepEqual(result.analysis, modelAnalysis);
+  assert.equal(
+    requestUrl,
+    "https://api.tokenrouter.com/v1/chat/completions",
+  );
+  assert.equal(
+    requestOptions.headers.authorization,
+    "Bearer test-tokenrouter-key",
+  );
+  assert.equal("temperature" in request, false);
+  assert.deepEqual(request.messages.map(({ role }) => role), [
+    "system",
+    "user",
+  ]);
+  assert.equal(request.response_format.type, "json_object");
+  assert.deepEqual(JSON.parse(request.messages[1].content), {
+    original_request: input,
+    clarification_answers: clarificationAnswers,
+  });
+});
+
+test("analysis tries TokenRouter models in order and does not use direct providers", async () => {
   const requests = [];
   const result = await analyzePromptWithProviders(input, {
     clarificationAnswers,
+    tokenRouterApiKey: "test-tokenrouter-key",
+    tokenRouterModels: ["first-model", "second-model", "third-model"],
     openAIApiKey: "test-openai-key",
     geminiApiKey: "test-gemini-key",
-    openAITimeoutMs: 100_000,
     fetchImpl: async (url, options) => {
-      requests.push({ url, options, body: JSON.parse(options.body) });
+      requests.push({ url, body: JSON.parse(options.body) });
+      if (requests.length === 1) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { message: "Model unavailable." } }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            { message: { content: JSON.stringify(modelAnalysis) } },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.equal(result.provider, "tokenrouter");
+  assert.equal(result.model, "second-model");
+  assert.deepEqual(
+    requests.map(({ body }) => body.model),
+    ["first-model", "second-model"],
+  );
+  assert.ok(
+    requests.every(
+      ({ url }) =>
+        url === "https://api.tokenrouter.com/v1/chat/completions",
+    ),
+  );
+});
+
+test("TokenRouter tries the second model when the first request times out", async () => {
+  const requestedModels = [];
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    tokenRouterApiKey: "test-tokenrouter-key",
+    tokenRouterModels: [
+      "openai/gpt-6.3-astra",
+      "google/gemini-4-neon",
+    ],
+    fetchImpl: async (_url, options) => {
+      const { model } = JSON.parse(options.body);
+      requestedModels.push(model);
+      if (requestedModels.length === 1) {
+        const error = new Error("Request timed out.");
+        error.name = "TimeoutError";
+        throw error;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            { message: { content: JSON.stringify(modelAnalysis) } },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.equal(result.model, "google/gemini-4-neon");
+  assert.deepEqual(requestedModels, [
+    "openai/gpt-6.3-astra",
+    "google/gemini-4-neon",
+  ]);
+});
+
+test("TokenRouter failures do not fall through to direct providers", async () => {
+  const requests = [];
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      tokenRouterApiKey: "test-tokenrouter-key",
+      tokenRouterModels: ["first-model", "second-model"],
+      openAIApiKey: "test-openai-key",
+      geminiApiKey: "test-gemini-key",
+      fetchImpl: async (url) => {
+        requests.push(url);
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { message: "Service unavailable." } }),
+        };
+      },
+    }),
+    /TokenRouter \(first-model\) failed.*TokenRouter \(second-model\) failed/u,
+  );
+
+  assert.deepEqual(
+    requests,
+    [
+      "https://api.tokenrouter.com/v1/chat/completions",
+      "https://api.tokenrouter.com/v1/chat/completions",
+    ],
+  );
+});
+
+test("TokenRouter is the default and is required before direct APIs are attempted", async () => {
+  let requests = 0;
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      tokenRouterApiKey: "",
+      openAIApiKey: "test-openai-key",
+      geminiApiKey: "test-gemini-key",
+      fetchImpl: async () => {
+        requests += 1;
+        throw new Error("Unexpected request.");
+      },
+    }),
+    /TokenRouter is the selected analysis provider.*TOKENROUTER_API_KEY/u,
+  );
+  assert.equal(requests, 0);
+});
+
+test("TokenRouter provider errors redact the configured API key", async () => {
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      tokenRouterApiKey: "test-tokenrouter-secret",
+      tokenRouterModels: ["only-model"],
+      fetchImpl: async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: {
+            message: "Invalid request with key test-tokenrouter-secret.",
+          },
+        }),
+      }),
+    }),
+    (error) => {
+      assert.match(error.message, /Invalid request/u);
+      assert.doesNotMatch(error.message, /test-tokenrouter-secret/u);
+      return true;
+    },
+  );
+});
+
+test("analysis uses the OpenAI primary model before other providers", async () => {
+  const requests = [];
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    analysisProvider: "direct",
+    openAIApiKey: "test-openai-key",
+    geminiApiKey: "test-gemini-key",
+    fetchImpl: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
+      return {
+        ok: true,
+        json: async () => ({
+          output: [
+            {
+              type: "message",
+              content: [
+                { type: "output_text", text: JSON.stringify(modelAnalysis) },
+              ],
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.equal(result.provider, "openai");
+  assert.equal(result.model, OPENAI_PRIMARY_MODEL);
+  assert.deepEqual(result.analysis, modelAnalysis);
+  assert.deepEqual(
+    requests.map(({ url, body }) => [url, body.model]),
+    [["https://api.openai.com/v1/responses", OPENAI_PRIMARY_MODEL]],
+  );
+  assert.equal(requests[0].body.text.format.type, "json_schema");
+  assert.deepEqual(JSON.parse(requests[0].body.input), {
+    original_request: input,
+    clarification_answers: clarificationAnswers,
+  });
+});
+
+test("analysis uses the OpenAI fallback model after its primary model fails", async () => {
+  const requests = [];
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    analysisProvider: "direct",
+    openAIApiKey: "test-openai-key",
+    geminiApiKey: "test-gemini-key",
+    fetchImpl: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
       if (requests.length === 1) {
         const error = new Error("The request timed out.");
         error.name = "TimeoutError";
@@ -299,40 +615,99 @@ test("analysis retries the same prompt with the fallback OpenAI model after a ti
     requests.every(({ url }) => url === "https://api.openai.com/v1/responses"),
   );
   assert.ok(
-    requests.every(
-      ({ body }) =>
-        body.input ===
-        JSON.stringify({
-          original_request: input,
-          clarification_answers: clarificationAnswers,
-        }),
-    ),
+    requests.every(({ body }) => body.temperature === 0.85),
   );
-  assert.ok(requests.every(({ body }) => body.store === false));
 });
 
-test("analysis falls back to Gemini when both OpenAI models fail", async () => {
-  const requestedUrls = [];
+test("analysis falls back to Gemini after both OpenAI models fail", async () => {
+  const requests = [];
   const result = await analyzePromptWithProviders(input, {
     clarificationAnswers,
+    analysisProvider: "direct",
     openAIApiKey: "test-openai-key",
     geminiApiKey: "test-gemini-key",
-    fetchImpl: async (url) => {
-      requestedUrls.push(url);
+    fetchImpl: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
       if (url === "https://api.openai.com/v1/responses") {
         return {
           ok: false,
-          status: 503,
-          json: async () => ({ error: { message: "Unavailable." } }),
+          status: 500,
+          json: async () => ({ error: { message: "Provider unavailable." } }),
         };
       }
       return {
         ok: true,
         json: async () => ({
-          steps: [
+          outputs: [{ type: "text", text: JSON.stringify(modelAnalysis) }],
+        }),
+      };
+    },
+  });
+
+  assert.equal(result.provider, "gemini");
+  assert.equal(result.model, GEMINI_MODEL);
+  assert.deepEqual(result.analysis, modelAnalysis);
+  assert.deepEqual(
+    requests.map(({ url, body }) => [url, body.model]),
+    [
+      ["https://api.openai.com/v1/responses", OPENAI_PRIMARY_MODEL],
+      ["https://api.openai.com/v1/responses", OPENAI_FALLBACK_MODEL],
+      [
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        GEMINI_MODEL,
+      ],
+    ],
+  );
+});
+
+test("analysis explains how to recover when provider quotas are exhausted", async () => {
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      analysisProvider: "direct",
+      geminiApiKey: "test-gemini-key",
+      openAIApiKey: "test-openai-key",
+      fetchImpl: async (url) => ({
+        ok: false,
+        status: 429,
+        json: async () => ({
+          error: {
+            message: url.includes("generativelanguage.googleapis.com")
+              ? "Gemini quota exceeded."
+              : "OpenAI quota exceeded.",
+          },
+        }),
+      }),
+    }),
+    (error) => {
+      assert.match(
+        error.message,
+        /OpenAI rate limit or quota reached.*Check OpenAI usage limits and billing/u,
+      );
+      assert.match(error.message, /Gemini API quota or rate limit reached/u);
+      assert.match(error.message, /retry after the limit resets/u);
+      return true;
+    },
+  );
+});
+
+test("OpenAI analysis works without a configured Gemini fallback", async () => {
+  let requests = 0;
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    analysisProvider: "direct",
+    geminiApiKey: "",
+    openAIApiKey: "test-openai-key",
+    fetchImpl: async () => {
+      requests += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          output: [
             {
-              type: "model_output",
-              content: { parts: [{ text: JSON.stringify(modelAnalysis) }] },
+              type: "message",
+              content: [
+                { type: "output_text", text: JSON.stringify(modelAnalysis) },
+              ],
             },
           ],
         }),
@@ -340,16 +715,41 @@ test("analysis falls back to Gemini when both OpenAI models fail", async () => {
     },
   });
 
-  assert.deepEqual(requestedUrls, [
-    "https://api.openai.com/v1/responses",
-    "https://api.openai.com/v1/responses",
-    "https://generativelanguage.googleapis.com/v1beta/interactions",
-  ]);
-  assert.deepEqual(result, {
-    provider: "gemini",
-    model: GEMINI_MODEL,
-    analysis: modelAnalysis,
+  assert.equal(result.provider, "openai");
+  assert.equal(requests, 1);
+});
+
+test("analysis uses Gemini when OpenAI is not configured", async () => {
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    analysisProvider: "direct",
+    geminiApiKey: "test-gemini-key",
+    openAIApiKey: "",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        outputs: [{ type: "text", text: JSON.stringify(modelAnalysis) }],
+      }),
+    }),
   });
+
+  assert.equal(result.provider, "gemini");
+  assert.equal(result.model, GEMINI_MODEL);
+  assert.deepEqual(result.analysis, modelAnalysis);
+});
+
+test("analysis reports when no provider is configured", async () => {
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      analysisProvider: "direct",
+      geminiApiKey: "",
+      openAIApiKey: "",
+      fetchImpl: async () => {
+        throw new Error("Unexpected request.");
+      },
+    }),
+    /Set OPENAI_API_KEY and\/or GEMINI_API_KEY/u,
+  );
 });
 
 test("Gemini retries a transient service overload before returning analysis", async () => {

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { serveStatic } from "./static.mjs";
 import { AnalysisError, analyzePromptWithProviders } from "./analysis.mjs";
 import {
@@ -18,7 +18,9 @@ import { fetchGoogleSource } from "./source-fetch.mjs";
 
 const port = Number(process.env.PORT ?? 3001);
 const maxBodyBytes = 200_000;
+const maxVoiceBodyBytes = 26 * 1024 * 1024;
 const maxPromptLength = 50_000;
+const maxSourceTextLength = 50_000;
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const allowedOrigin =
   process.env.ALLOWED_ORIGIN ||
@@ -100,9 +102,59 @@ async function readJsonBody(request) {
   }
 }
 
+async function readRequestBody(request, maxBytes) {
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+    if (totalBytes > maxBytes)
+      throw new RequestError("The voice recording is too large.", 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 const server = createServer(async (request, response) => {
   if (request.url === "/health" && request.method === "GET") {
     sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
+  if (request.url === "/api/source/voice/transcribe" && request.method === "POST") {
+    try {
+      const pythonApi = process.env.PYTHON_SOURCE_API_URL?.replace(/\/$/, "");
+      if (!pythonApi)
+        throw new RequestError("Voice transcription service is unavailable.", 503);
+      const contentType = request.headers["content-type"];
+      if (!contentType?.startsWith("multipart/form-data"))
+        throw new RequestError("Content-Type must be multipart/form-data.", 415);
+      const body = await readRequestBody(request, maxVoiceBodyBytes);
+      const pythonResponse = await fetch(`${pythonApi}/voice/transcribe`, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body,
+        signal: AbortSignal.timeout(120000),
+      });
+      const result = await pythonResponse.json().catch(() => null);
+      if (!pythonResponse.ok) {
+        const detail =
+          typeof result?.detail === "string"
+            ? result.detail
+            : "Voice transcription failed.";
+        throw new RequestError(detail, pythonResponse.status);
+      }
+      sendJson(response, 200, {
+        text: typeof result?.text === "string" ? result.text : "",
+      });
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.statusCode, { error: error.message });
+        return;
+      }
+      sendJson(response, 502, {
+        error: error instanceof Error ? error.message : "Voice transcription failed.",
+      });
+    }
     return;
   }
 
@@ -145,8 +197,8 @@ const server = createServer(async (request, response) => {
           422,
         );
       const sourceText =
-        text.length > maxPromptLength
-          ? `${text.slice(0, maxPromptLength)}\n\n[Source text truncated to 50,000 characters.]`
+        text.length > maxSourceTextLength
+          ? `${text.slice(0, maxSourceTextLength)}\n\n[Source text truncated to 50,000 characters.]`
           : text;
       sendJson(response, 200, { text: sourceText });
     } catch (error) {
@@ -221,7 +273,7 @@ const server = createServer(async (request, response) => {
         ? body.role
         : "general";
       const password = hashPassword(body.password);
-      const user = { id: randomBytes(16).toString("hex"), name, email, role };
+      const user = { id: randomUUID(), name, email, role };
       if (persistentAuth) {
         await createAuthUser({ ...user, password });
       } else {
@@ -229,7 +281,7 @@ const server = createServer(async (request, response) => {
       }
 
       const sessionId = randomBytes(32).toString("base64url");
-      const session = { id: user.id, role: user.role };
+      const session = { id: user.id, name: user.name, role: user.role };
       if (persistentAuth) {
         await createAuthSession(
           sessionId,
@@ -279,7 +331,11 @@ const server = createServer(async (request, response) => {
         throw new RequestError("Email or password is incorrect.", 401);
       }
       const sessionId = randomBytes(32).toString("base64url");
-      const session = { id: account.id, role: account.role };
+      const session = {
+        id: account.id,
+        name: account.name,
+        role: account.role,
+      };
       if (persistentAuth) {
         await createAuthSession(
           sessionId,
@@ -320,73 +376,88 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  if (request.url !== "/api/analyze") {
-    if (
-      process.env.SERVE_STATIC === "true" &&
-      (await serveStatic(request, response))
-    ) {
-      return;
-    }
-    sendJson(response, 404, { error: "Not found." });
-    return;
-  }
-
-  if (request.method !== "POST") {
-    sendJson(response, 405, { error: "Method not allowed." });
-    return;
-  }
-
-  const origin = request.headers.origin;
-  if (origin && origin !== allowedOrigin) {
-    sendJson(response, 403, { error: "Origin not allowed." });
-    return;
-  }
-
-  if (!request.headers["content-type"]?.startsWith("application/json")) {
-    sendJson(response, 415, {
-      error: "Content-Type must be application/json.",
-    });
-    return;
-  }
-
-  try {
-    const body = await readJsonBody(request);
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      typeof body.text !== "string"
-    ) {
-      throw new RequestError("Request must include prompt text.", 400);
-    }
-    if (body.text.length > maxPromptLength) {
-      throw new RequestError(
-        `Prompt text must be ${maxPromptLength.toLocaleString()} characters or fewer.`,
-        413,
-      );
-    }
-    if (!body.text.trim()) {
-      throw new RequestError("Enter prompt text to analyze.", 400);
-    }
-
-    const result = await analyzePromptWithProviders(body.text, {
-      clarificationAnswers: body.clarificationAnswers ?? [],
-    });
-    sendJson(response, 200, result);
-  } catch (error) {
-    if (error instanceof RequestError || error instanceof AnalysisError) {
-      sendJson(response, error.statusCode, { error: error.message });
+  const requestPath = new URL(request.url ?? "/", "http://localhost").pathname;
+  const isUpdatedAnalysis = requestPath === "/api/analyze/updated";
+  if (requestPath === "/api/analyze" || isUpdatedAnalysis) {
+    if (request.method !== "POST") {
+      sendJson(response, 405, { error: "Method not allowed." });
       return;
     }
 
-    console.error("Unexpected prompt analysis server error.", error);
-    sendJson(response, 500, {
-      error: "An unexpected analysis server error occurred.",
-    });
+    const origin = request.headers.origin;
+    if (origin && origin !== allowedOrigin) {
+      sendJson(response, 403, { error: "Origin not allowed." });
+      return;
+    }
+
+    if (!request.headers["content-type"]?.startsWith("application/json")) {
+      sendJson(response, 415, {
+        error: "Content-Type must be application/json.",
+      });
+      return;
+    }
+
+    try {
+      const body = await readJsonBody(request);
+      const text = isUpdatedAnalysis ? body?.originalInput : body?.text;
+      if (typeof text !== "string") {
+        throw new RequestError(
+          isUpdatedAnalysis
+            ? "Updated analysis must include originalInput."
+            : "Request must include prompt text.",
+          400,
+        );
+      }
+      if (text.length > maxPromptLength) {
+        throw new RequestError(
+          `Prompt text must be ${maxPromptLength.toLocaleString()} characters or fewer.`,
+          413,
+        );
+      }
+      if (!text.trim()) {
+        throw new RequestError("Enter prompt text to analyze.", 400);
+      }
+      if (
+        isUpdatedAnalysis &&
+        (!Array.isArray(body.clarificationAnswers) ||
+          body.clarificationAnswers.length === 0)
+      ) {
+        throw new RequestError(
+          "Updated analysis requires at least one answered clarification question.",
+          400,
+        );
+      }
+
+      const result = await analyzePromptWithProviders(text, {
+        analysisProvider: "tokenrouter",
+        clarificationAnswers: body.clarificationAnswers ?? [],
+      });
+      sendJson(response, 200, result);
+    } catch (error) {
+      if (error instanceof RequestError || error instanceof AnalysisError) {
+        sendJson(response, error.statusCode, { error: error.message });
+        return;
+      }
+
+      console.error("Unexpected prompt analysis server error.", error);
+      sendJson(response, 500, {
+        error: "An unexpected analysis server error occurred.",
+      });
+    }
+    return;
   }
+
+  if (
+    process.env.SERVE_STATIC === "true" &&
+    (await serveStatic(request, response))
+  ) {
+    return;
+  }
+  sendJson(response, 404, { error: "Not found." });
 });
 
 server.on("error", (error) => {
-  console.error("Could not start the local analysis server.", error);
+  console.error("Could not start the local server.", error);
   process.exitCode = 1;
 });
 
@@ -434,7 +505,7 @@ initializeAuthStore()
     }
     server.listen(port, host, () => {
       console.info(
-        `Gemini analysis API listening on ${host}:${server.address().port}`,
+        `ScopeSeed server listening on ${host}:${server.address().port}`,
       );
     });
   })

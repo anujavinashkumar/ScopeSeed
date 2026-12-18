@@ -1,0 +1,43 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_PRIMARY_MODEL: ${OPENAI_PRIMARY_MODEL:-gpt-6.1-terra}
+      OPENAI_FALLBACK_MODEL: ${OPENAI_FALLBACK_MODEL:-gpt-6-luna}
+      OPENAI_REQUEST_TIMEOUT_MS: ${OPENAI_REQUEST_TIMEOUT_MS:-100000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your environment}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+      HOST: 0.0.0.0
+      ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_INTERNAL_URL: ${DATABASE_INTERNAL_URL:-}
+      DATABASE_EXTERNAL_URL: ${DATABASE_EXTERNAL_URL:-}
+      PYTHON_SOURCE_API_URL: http://127.0.0.1:8000
+      SOURCE_API_AUTO_START: "true"
+    expose:
+      - "3001"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+    restart: unless-stopped

@@ -6,6 +6,12 @@ Configure `VITE_AUTH_API_BASE=/api/auth` for password authentication.
 
 Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account and session tables are created on server startup.
 
+For internal/external failover configuration, set both:
+
+- `DATABASE_INTERNAL_URL`: Render private PostgreSQL hostname. Preferred by Render services.
+- `DATABASE_EXTERNAL_URL`: external PostgreSQL hostname. Used when the internal URL is unreachable.
+- `DATABASE_URL`: legacy fallback URL; it is used outside Render when neither of the specific variables is set.
+
 - `POST /register`: `{ email, password, name, role? }`; creates the account and establishes a secure HttpOnly cookie session.
 - `POST /login`: `{ email, password }`; verifies credentials and establishes a secure HttpOnly cookie session.
 - `GET /session`: `{ user: { id, role } }`; return 401 for guests. The frontend verifies this after login/registration and before bypassing the guest allowance. Browser flags are never authentication.
@@ -23,4 +29,4 @@ Without configuration, production hides credential and recovery forms. Developme
 - `/demo?role=freelancer` (also client, developer, general): choose a public sample workspace. Open Demo enters `/workspace` using isolated providers. Reset Demo discards only sample edits; Exit Demo restores real providers. Refresh seeds fresh sample data and retains the selected entry role for the tab.
 - `/preview?role=developer` (same role options): development-only workspace preview. Route, link and persisted preview mode are all guarded with `import.meta.env.DEV`. Never grants authentication or changes guest quota.
 
-Homepage drafts remain in their separate sessionStorage key through account navigation. The guest allowance remains a metadata-only localStorage flag until server enforcement exists. Report access and copying do not require authentication. Demo/preview analysis uses existing samples and never calls the analysis API.
+Homepage drafts remain in their separate sessionStorage key through account navigation. Report access and copying do not require authentication. Demo/preview workspaces use existing samples; submitted requests use the server-side TokenRouter analysis service.

@@ -127,8 +127,8 @@ export function Help() {
           <em>is available.</em>
         </h2>
         <p>
-          Choose your role, analyze a request, and continue from the report to
-          editable briefs, deliverables and clarification questions.
+          Choose your role and continue from a report to editable briefs,
+          deliverables and clarification questions.
         </p>
         <ol className="planned-journey">
           <li>
@@ -141,7 +141,7 @@ export function Help() {
           </li>
           <li>
             <strong>Analyze a client request</strong>
-            <span>Available when the analysis service is configured</span>
+            <span>Available when the server has a TokenRouter key configured</span>
           </li>
         </ol>
         <div className="actions">
@@ -164,9 +164,8 @@ export function Help() {
           </div>
           <div>
             <p>
-              Interactive examples use predefined data. Submitting your own
-              request sends its text and clarification answers to Gemini through
-              the analysis service.
+              Interactive examples use predefined data. Request analysis uses
+              TokenRouter through the server. The API key stays on the server.
             </p>
             <dl className="privacy-facts">
               <div>

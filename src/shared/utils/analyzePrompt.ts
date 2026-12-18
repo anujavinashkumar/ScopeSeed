@@ -8,10 +8,44 @@ export async function analyzePrompt(
   text: string,
   clarificationAnswers: ClarificationAnswer[] = [],
 ): Promise<PromptAnalysis> {
-  const response = await fetch("/api/analyze", {
+  if (clarificationAnswers.length) {
+    return analyzeUpdatedPrompt(text, clarificationAnswers);
+  }
+  return requestAnalysis(
+    "/api/analyze",
+    { text, clarificationAnswers },
+    text,
+    clarificationAnswers,
+  );
+}
+
+export async function analyzeUpdatedPrompt(
+  originalInput: string,
+  clarificationAnswers: ClarificationAnswer[],
+): Promise<PromptAnalysis> {
+  if (!clarificationAnswers.length) {
+    throw new Error(
+      "Answer at least one clarification question before updating the analysis.",
+    );
+  }
+  return requestAnalysis(
+    "/api/analyze/updated",
+    { originalInput, clarificationAnswers },
+    originalInput,
+    clarificationAnswers,
+  );
+}
+
+async function requestAnalysis(
+  endpoint: string,
+  requestBody: object,
+  originalInput: string,
+  clarificationAnswers: ClarificationAnswer[],
+): Promise<PromptAnalysis> {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, clarificationAnswers }),
+    body: JSON.stringify(requestBody),
   });
 
   let payload: unknown;
@@ -28,7 +62,7 @@ export async function analyzePrompt(
       "error" in payload &&
       typeof payload.error === "string"
         ? payload.error
-        : "Gemini analysis failed. Please try again.";
+        : "Analysis failed. Please try again.";
     throw new Error(message);
   }
 
@@ -38,13 +72,13 @@ export async function analyzePrompt(
     !("analysis" in payload) ||
     !isPromptAnalysis(payload.analysis, clarificationAnswers)
   ) {
-    throw new Error("Gemini returned an invalid report. Please try again.");
+    throw new Error("The analysis service returned an invalid report.");
   }
 
   const analysis = payload.analysis;
-  if (analysis.original_request !== text) {
+  if (analysis.original_request !== originalInput) {
     throw new Error(
-      "Gemini did not preserve the original request exactly. Please retry.",
+      "The analysis service did not preserve the original request exactly. Please retry.",
     );
   }
 

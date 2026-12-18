@@ -1,3 +1,4 @@
+import type { RequestDetails } from "../../../shared/types/project";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
 import {
   useEffect,
@@ -51,6 +52,15 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
 };
 
 export function RequestAnalyzer() {
+  const location = useLocation();
+  const { preferences } = useWorkspacePreferences();
+  const professional = ["freelancer", "developer", "agency"].includes(
+    preferences.role,
+  );
+  return <RequestAnalyzerForm key={professional ? location.key : "shared"} />;
+}
+
+function RequestAnalyzerForm() {
   const navigate = useNavigate();
   const location = useLocation();
   const consumedHandoff = useRef<string | null>(null);
@@ -60,24 +70,58 @@ export function RequestAnalyzer() {
   const analysisTrigger = useRef<HTMLElement | null>(null);
   const { config } = useWorkingIdentity();
   const {
-    draftRequest,
-    setDraftRequest,
+    draftRequest: sharedDraftRequest,
+    setDraftRequest: setSharedDraftRequest,
     project,
     clarificationAnswers,
     analysisResult,
     clientQuestions,
     changeRequests,
-    requestDetails,
-    setRequestDetails,
+    requestDetails: sharedRequestDetails,
+    setRequestDetails: setSharedRequestDetails,
     importAnalysis,
     updateBriefProjectTitle,
     setProject,
   } = useProject();
   const { preferences } = useWorkspacePreferences();
-  const freelancer = ["freelancer", "developer", "agency"].includes(preferences.role);
+  const freelancer = ["freelancer", "developer", "agency"].includes(
+    preferences.role,
+  );
   const individual = preferences.role === "general";
   const enhanced = freelancer || individual;
-  const sampleLocked = Boolean(mode);
+  const sampleLocked = Boolean(mode) && !freelancer;
+  const transferred = (
+    location.state as {
+      professionalRequest?: {
+        originalRequest: string;
+        details: RequestDetails;
+      };
+    } | null
+  )?.professionalRequest;
+  const connected = Boolean(
+    freelancer &&
+    transferred &&
+    project?.originalRequest === transferred.originalRequest,
+  );
+  const [professionalDraft, setProfessionalDraft] = useState(
+    connected ? transferred!.originalRequest : "",
+  );
+  const [professionalDetails, setProfessionalDetails] =
+    useState<RequestDetails>(
+      connected
+        ? transferred!.details
+        : { title: "", clientName: "", clientEmail: "", references: [] },
+    );
+  const draftRequest = freelancer ? professionalDraft : sharedDraftRequest;
+  const setDraftRequest = freelancer
+    ? setProfessionalDraft
+    : setSharedDraftRequest;
+  const requestDetails = freelancer
+    ? professionalDetails
+    : sharedRequestDetails;
+  const setRequestDetails = freelancer
+    ? setProfessionalDetails
+    : setSharedRequestDetails;
   const [reference, setReference] = useState("");
   const [validation, setValidation] = useState("");
   const [status, setStatus] = useState("");
@@ -96,11 +140,22 @@ export function RequestAnalyzer() {
     if (pendingExample) replaceDialog.current?.showModal();
   }, [pendingExample]);
 
-  const startTransferredRequest = useEffectEvent(() => { void runAnalysis(); });
+  const startTransferredRequest = useEffectEvent(() => {
+    void runAnalysis();
+  });
   useEffect(() => {
-    const handoff = location.state as { analyzeRequestOnce?: string; originalRequest?: string } | null;
+    if (freelancer) return;
+    const handoff = location.state as {
+      analyzeRequestOnce?: string;
+      originalRequest?: string;
+    } | null;
     const token = handoff?.analyzeRequestOnce;
-    if (!token || consumedHandoff.current === token || handoff.originalRequest !== draftRequest) return;
+    if (
+      !token ||
+      consumedHandoff.current === token ||
+      handoff.originalRequest !== draftRequest
+    )
+      return;
     consumedHandoff.current = token;
     // Consume the history state before execution, so refresh cannot repeat an AI request.
     navigate(location.pathname, { replace: true, state: null });
@@ -108,9 +163,11 @@ export function RequestAnalyzer() {
       const key = "scopeseed-analysis-handoff";
       if (sessionStorage.getItem(key) === token) return;
       sessionStorage.setItem(key, token);
-    } catch { /* The consumed history state still prevents refresh replay. */ }
+    } catch {
+      /* The consumed history state still prevents refresh replay. */
+    }
     startTransferredRequest();
-  }, [location.state, location.pathname, draftRequest, navigate]);
+  }, [location.state, location.pathname, draftRequest, navigate, freelancer]);
 
   const characterCount = draftRequest.length;
   const wordCount = draftRequest.trim()
@@ -255,6 +312,12 @@ export function RequestAnalyzer() {
       return;
     }
     if (mode) {
+      if (freelancer && draftRequest !== analysisResult?.request) {
+        setValidation(
+          "This demo only includes its prepared analysis. Your draft is kept; sign in to analyze a new request.",
+        );
+        return;
+      }
       if (freelancer && requestDetails.title.trim()) {
         updateBriefProjectTitle(requestDetails.title.trim());
         if (project)
@@ -265,7 +328,9 @@ export function RequestAnalyzer() {
     }
     if (analysisPending.current || isReadingFile) return;
     if (changeRequests.length) {
-      setValidation("Analysis replacement is unavailable while change requests are recorded because the current importer would discard them. Copy your package from Review & Copy; change-aware analysis needs integration.");
+      setValidation(
+        "Analysis replacement is unavailable while change requests are recorded because the current importer would discard them. Copy your package from Review & Copy; change-aware analysis needs integration.",
+      );
       return;
     }
     analysisTrigger.current =
@@ -284,14 +349,6 @@ export function RequestAnalyzer() {
     setValidation("");
     setStatus("");
     if (
-      freelancer &&
-      requestDetails.clientEmail &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestDetails.clientEmail)
-    ) {
-      setValidation("Enter a valid client email or leave it blank.");
-      return;
-    }
-    if (
       enhanced &&
       project &&
       !window.confirm(
@@ -303,7 +360,7 @@ export function RequestAnalyzer() {
     setIsSubmitting(true);
     try {
       const answers =
-        analysisResult?.request === draftRequest
+        (!freelancer || connected) && analysisResult?.request === draftRequest
           ? enhanced
             ? workspaceAnswers(clarificationAnswers, clientQuestions)
             : clarificationAnswers
@@ -346,7 +403,9 @@ export function RequestAnalyzer() {
   }
 
   return (
-    <div className="request-analyzer">
+    <div
+      className={`request-analyzer${freelancer ? " professional-analyzer" : ""}`}
+    >
       <GuestRegistrationDialog
         dialogRef={guestDialog}
         onClose={() => {
@@ -385,7 +444,16 @@ export function RequestAnalyzer() {
             ? "Turn your ideas and notes into clear requirements. Start with what you know."
             : "Turn your client's words into clear project requirements."}
         </p>
-        <p className="role-page-guidance">{config.pageGuidance.analyze}</p>
+        {!freelancer && (
+          <p className="role-page-guidance">{config.pageGuidance.analyze}</p>
+        )}
+        {freelancer && (
+          <p>
+            {connected
+              ? `Client request: ${requestDetails.clientName || "Selected client"} · ${requestDetails.title}`
+              : "Independent analysis · no client selected"}
+          </p>
+        )}
       </div>
 
       <div className="analyzer-layout">
@@ -400,9 +468,9 @@ export function RequestAnalyzer() {
               className="freelancer-details"
               disabled={isSubmitting || isReadingFile}
             >
-              <legend>Project details — optional, not sent for analysis</legend>
+              <legend>Project Name</legend>
               <label>
-                Project title
+                Project Name
                 <input
                   maxLength={120}
                   value={requestDetails.title}
@@ -414,40 +482,15 @@ export function RequestAnalyzer() {
                   }
                 />
               </label>
-              <label>
-                Client name
-                <input
-                  maxLength={100}
-                  value={requestDetails.clientName}
-                  onChange={(e) =>
-                    setRequestDetails({
-                      ...requestDetails,
-                      clientName: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Client email
-                <input
-                  type="email"
-                  maxLength={254}
-                  value={requestDetails.clientEmail}
-                  onChange={(e) =>
-                    setRequestDetails({
-                      ...requestDetails,
-                      clientEmail: e.target.value,
-                    })
-                  }
-                />
-              </label>
             </fieldset>
           )}
           <div className="composer-label-row">
             <label htmlFor="original-request">
               {individual
                 ? "Your idea or requirements"
-                : "Original client request"}
+                : freelancer
+                  ? "Requirement Description"
+                  : "Original client request"}
             </label>
             {requestChangedFromProject ? (
               <span className="edited-project-note">
@@ -556,7 +599,7 @@ export function RequestAnalyzer() {
             >
               <div>
                 <label>
-                  Reference URL
+                  {freelancer ? "PDF Link / Reference Link" : "Reference URL"}
                   <input
                     type="url"
                     value={reference}
@@ -612,7 +655,9 @@ export function RequestAnalyzer() {
                         ],
                       });
                       setReference("");
-                      setClipboardStatus("Source text added to the source box.");
+                      setClipboardStatus(
+                        "Source text added to the source box.",
+                      );
                     } catch (error) {
                       setValidation(
                         error instanceof Error &&

@@ -19,6 +19,12 @@ const analysis = {
   original_request: originalRequest,
   goal: "Prepare a verifiable brief for a booking website.",
   readiness: "needs_answers",
+  prompt_score: {
+    clarity: 70,
+    completeness: 55,
+    specificity: 60,
+    feedback: "Add the launch year and budget range.",
+  },
   counts: { confirmed: 1, unclear: 1, missing: 1 },
   confirmed: [
     {
@@ -32,6 +38,7 @@ const analysis = {
           occurrence: 1,
         },
       ],
+      evidenceQuote: "Build a booking website.",
     },
   ],
   unclear: [
@@ -48,6 +55,7 @@ const analysis = {
           occurrence: 1,
         },
       ],
+      evidenceQuote: "ASAP",
       question_ids: ["delivery-year"],
     },
   ],
@@ -57,9 +65,13 @@ const analysis = {
       title: "Project budget",
       detail: "A budget is needed to verify the proposed project scope.",
       evidence: [],
+      evidenceQuote: "",
       question_ids: ["budget-needed"],
     },
   ],
+  conditionals: [],
+  conflicts: [],
+  exclusions: [],
   questions: [
     {
       id: "delivery-year",
@@ -104,6 +116,8 @@ const analysis = {
       ],
     },
   ],
+  technical_dependencies: [],
+  handoff_documentation: [],
   developer_defaults: [
     {
       decision: "Implementation details",
@@ -146,6 +160,19 @@ test("overlapping evidence phrases merge into one visual highlight", () => {
   ]);
 });
 
+test("evidence highlights map whitespace-normalized quotes to source offsets", () => {
+  assert.deepEqual(
+    findHighlightRanges("Build a   booking website.", [
+      {
+        text: "Build a booking website.",
+        occurrence: 1,
+        category: "confirmed",
+      },
+    ]),
+    [{ start: 0, end: 26, category: "confirmed" }],
+  );
+});
+
 test("report validation checks counts, IDs, and exact answer evidence", () => {
   assert.equal(isPromptAnalysis(analysis, clarificationAnswers), true);
   assert.equal(isPromptAnalysis(analysis), false);
@@ -161,6 +188,10 @@ test("report validation checks counts, IDs, and exact answer evidence", () => {
   const invalidCounts = structuredClone(analysis);
   invalidCounts.counts.confirmed = 2;
   assert.equal(isPromptAnalysis(invalidCounts, clarificationAnswers), false);
+
+  const invalidScore = structuredClone(analysis);
+  invalidScore.prompt_score.specificity = 101;
+  assert.equal(isPromptAnalysis(invalidScore, clarificationAnswers), false);
 });
 
 test("empty prompt report has a linked required question and is valid", () => {
@@ -177,6 +208,7 @@ test("workspace import retains answers, evidence and exclusions without demo fal
   const imported = workspaceAnalysis(analysis, clarificationAnswers, [
     "booking-site",
   ]);
+  assert.deepEqual(imported.result.qualityScore, analysis.prompt_score);
   assert.ok(!imported.result.findings.some((f) => f.id === "booking-site"));
   assert.ok(
     imported.brief.sections.some(

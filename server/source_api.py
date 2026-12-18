@@ -7,16 +7,27 @@ from urllib.parse import urlparse
 import gdown
 import pymupdf
 import trafilatura
+import requests
 from bs4 import BeautifulSoup
 from docx import Document
 from fastapi import FastAPI, HTTPException
 from openpyxl import load_workbook
 from pydantic import BaseModel
+from fastapi import UploadFile, File
+from faster_whisper import WhisperModel
 
 
 app = FastAPI(title="ScopeSeed Source Extractor")
 max_source_chars = 50_000
 max_download_bytes = 10 * 1024 * 1024
+whisper_model = None
+
+
+def get_whisper_model():
+    global whisper_model
+    if whisper_model is None:
+        whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4)
+    return whisper_model
 
 
 class SourceRequest(BaseModel):
@@ -133,6 +144,44 @@ def health():
     return {"status": "ok"}
 
 
+@app.post("/voice/transcribe")
+async def transcribe_voice(audio: UploadFile = File(...)):
+    if audio.size and audio.size > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Voice recording is too large.")
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="No voice audio was recorded.")
+
+    original_name = (audio.filename or "").lower()
+    extension = Path(original_name).suffix
+    if extension not in {".webm", ".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"}:
+        extension = ".webm"
+    with tempfile.NamedTemporaryFile(suffix=extension, delete=False) as recording:
+        recording.write(audio_bytes)
+        recording_path = recording.name
+
+    try:
+        model = get_whisper_model()
+        segments, _ = model.transcribe(
+            recording_path,
+            language=None,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            condition_on_previous_text=False,
+        )
+        text = " ".join(segment.text.strip() for segment in segments).strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="No speech could be recognized.")
+        return {"text": text}
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=502, detail=f"Voice transcription failed: {error}")
+    finally:
+        Path(recording_path).unlink(missing_ok=True)
+
+
 @app.post("/source/fetch")
 def fetch_source(request: SourceRequest):
     url = request.url.strip()
@@ -158,8 +207,6 @@ def fetch_source(request: SourceRequest):
 
                 downloaded_path = Path(downloaded)
                 suffix = downloaded_path.suffix.lower()
-                if not suffix:
-                    raise ValueError("Google Drive did not provide a supported file format.")
 
                 text = extract_downloaded_file(downloaded_path)
         except ValueError as error:
@@ -172,7 +219,12 @@ def fetch_source(request: SourceRequest):
     else:
         downloaded = trafilatura.fetch_url(url)
         if not downloaded:
-            raise HTTPException(status_code=502, detail="Unable to fetch website.")
+            try:
+                response = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+                response.raise_for_status()
+                downloaded = response.text
+            except requests.RequestException as error:
+                raise HTTPException(status_code=502, detail=f"Unable to fetch website: {error}")
         text = trafilatura.extract(downloaded) or ""
         if not text.strip():
             soup = BeautifulSoup(downloaded, "html.parser")

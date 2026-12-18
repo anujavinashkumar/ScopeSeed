@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { useWorkspaceMode } from "../../workspace/context/WorkspaceModeContext";
 import { RoleSelection } from "./RoleSelection";
@@ -36,16 +36,5 @@ export function DemoAccess({ role, onRoleChange }: {
         allowance.
       </small>
     </section>
-  );
-}
-
-export function DemoEntryRedirect() {
-  const [params] = useSearchParams();
-  const role = params.get("role");
-  return (
-    <Navigate
-      replace
-      to={`/login${role ? `?role=${encodeURIComponent(role)}` : ""}#demo-access`}
-    />
   );
 }

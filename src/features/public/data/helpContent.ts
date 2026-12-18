@@ -118,21 +118,21 @@ export const helpContent: HelpArticle[] = [
     topic: "Privacy",
     question: "How is my project information handled?",
     answer:
-      "Interactive examples use bundled data. Submitting your own request sends its text and clarification answers to Gemini through the analysis service. FAQ searches and example selections are not submitted for analysis.",
+      "Interactive examples use bundled data. Submitting a request sends its text and clarification answers to TokenRouter through the server. FAQ searches and example selections are not submitted for analysis.",
   },
   {
     id: "stored-information",
     topic: "Privacy",
     question: "What information is stored by these pages?",
     answer:
-      "Project edits are held in memory for the current tab and are lost on reload or close. Appearance uses sessionStorage; workspace preferences use browser storage. Copy your outputs before leaving. Hosting and analysis-provider handling are separate from workspace state.",
+      "Project edits are held in memory for the current tab and are lost on reload or close. Appearance uses sessionStorage; workspace preferences use browser storage. Copy your outputs before leaving.",
   },
   {
     id: "processing",
     topic: "Privacy",
     question: "Where does request analysis happen?",
     answer:
-      "Submitted request text and clarification answers are sent through the analysis service to Gemini. This requires a network connection and a configured service. The interactive examples do not call the analysis API.",
+      "Request analysis runs on the application server through TokenRouter. The API key is only used server-side. The first configured model is retried using the next model if it fails or times out.",
   },
   {
     id: "limitations",

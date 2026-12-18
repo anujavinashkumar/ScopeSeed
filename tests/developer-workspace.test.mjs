@@ -45,13 +45,26 @@ test("workspace imports preserve criterion status, source IDs and unresolved que
     goal: "Contact page",
     original_request: "Add a contact page.",
     confirmed: [
-      { id: "f1", title: "Contact page", detail: "Contact page", evidence: [] },
+      {
+        id: "f1",
+        title: "Contact page",
+        detail: "Contact page",
+        evidence: [
+          { source: "request", quote: "Add a contact page.", occurrence: 1 },
+        ],
+        evidenceQuote: "Add a contact page.",
+      },
     ],
     unclear: [],
     missing: [],
+    conditionals: [],
+    conflicts: [],
+    exclusions: [],
     questions: [],
     brief: [],
     developer_defaults: [],
+    technical_dependencies: [],
+    handoff_documentation: [],
     deliverables: [
       {
         title: "Contact page",

@@ -271,3 +271,7 @@
     }
   }
 }
+
+.workspace-app .workspace-eyebrow {
+  color: var(--primary);
+}

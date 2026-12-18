@@ -28,6 +28,7 @@ export type ConfirmedFinding = {
   title: string;
   detail: string;
   evidence: Evidence[];
+  evidenceQuote: string;
 };
 
 export type OpenFinding = {
@@ -35,7 +36,35 @@ export type OpenFinding = {
   title: string;
   detail: string;
   evidence: Evidence[];
+  evidenceQuote: string;
   question_ids: string[];
+};
+
+export type ConditionalRequirement = {
+  id: string;
+  finding_id: string;
+  condition: string;
+  trigger: string;
+  impact: string;
+  evidenceQuote: string;
+  question_ids: string[];
+};
+
+export type RequirementConflict = {
+  id: string;
+  finding_id: string;
+  topic: string;
+  explanation: string;
+  evidenceQuote: string;
+  conflictingEvidenceQuote: string;
+  question_ids: string[];
+};
+
+export type ScopeExclusion = {
+  id: string;
+  finding_id: string;
+  scope: string;
+  evidenceQuote: string;
 };
 
 export type AnalysisQuestion = {
@@ -75,10 +104,33 @@ export type DeveloperDefault = {
   default: string;
 };
 
+export type PromptScore = {
+  clarity: number;
+  completeness: number;
+  specificity: number;
+  feedback: string;
+};
+
+export type TechnicalDependency = {
+  name: string;
+  purpose: string;
+  status: ItemStatus;
+  finding_ids: string[];
+  question_ids: string[];
+};
+
+export type HandoffDocumentation = {
+  section: string;
+  content: string;
+  finding_ids: string[];
+  question_ids: string[];
+};
+
 export type PromptAnalysis = {
   original_request: string;
   goal: string;
   readiness: Readiness;
+  prompt_score: PromptScore;
   counts: {
     confirmed: number;
     unclear: number;
@@ -87,9 +139,14 @@ export type PromptAnalysis = {
   confirmed: ConfirmedFinding[];
   unclear: OpenFinding[];
   missing: OpenFinding[];
+  conditionals: ConditionalRequirement[];
+  conflicts: RequirementConflict[];
+  exclusions: ScopeExclusion[];
   questions: AnalysisQuestion[];
   brief: BriefItem[];
   deliverables: Deliverable[];
+  technical_dependencies: TechnicalDependency[];
+  handoff_documentation: HandoffDocumentation[];
   developer_defaults: DeveloperDefault[];
 };
 
@@ -130,10 +187,32 @@ export function isPromptAnalysis(
     !Array.isArray(confirmed) ||
     !Array.isArray(unclear) ||
     !Array.isArray(missing) ||
+    !Array.isArray(value.conditionals) ||
+    !Array.isArray(value.conflicts) ||
+    !Array.isArray(value.exclusions) ||
     !Array.isArray(questions) ||
     !Array.isArray(brief) ||
     !Array.isArray(deliverables) ||
+    !Array.isArray(value.technical_dependencies) ||
+    !Array.isArray(value.handoff_documentation) ||
     !Array.isArray(developerDefaults)
+  ) {
+    return false;
+  }
+
+  const promptScore = value.prompt_score;
+  if (
+    !isRecord(promptScore) ||
+    !["clarity", "completeness", "specificity"].every((key) => {
+      const score = promptScore[key];
+      return (
+        typeof score === "number" &&
+        Number.isInteger(score) &&
+        score >= 0 &&
+        score <= 100
+      );
+    }) ||
+    !isNonEmptyString(promptScore.feedback)
   ) {
     return false;
   }
@@ -151,9 +230,20 @@ export function isPromptAnalysis(
     !missing.every((finding) =>
       isOpenFinding(finding, originalRequest, answersById, false),
     ) ||
+    !value.conditionals.every((item) =>
+      isConditionalRequirement(item, originalRequest, answersById),
+    ) ||
+    !value.conflicts.every((item) =>
+      isRequirementConflict(item, originalRequest, answersById),
+    ) ||
+    !value.exclusions.every((item) =>
+      isScopeExclusion(item, originalRequest, answersById),
+    ) ||
     !questions.every(isAnalysisQuestion) ||
     !brief.every(isBriefItem) ||
     !deliverables.every(isDeliverable) ||
+    !value.technical_dependencies.every(isTechnicalDependency) ||
+    !value.handoff_documentation.every(isHandoffDocumentation) ||
     !developerDefaults.every(isDeveloperDefault)
   ) {
     return false;
@@ -191,6 +281,41 @@ export function isPromptAnalysis(
         question.finding_ids.length > 0 &&
         question.finding_ids.every((id) => findingIds.has(id)),
     ) &&
+    value.conditionals.every(
+      (item) =>
+        findingIds.has((item as ConditionalRequirement).finding_id) &&
+        (item as ConditionalRequirement).question_ids.every(
+          (id) =>
+            questionIds.has(id) &&
+            questions.some(
+              (question) =>
+                question.id === id &&
+                question.finding_ids.includes(
+                  (item as ConditionalRequirement).finding_id,
+                ),
+            ),
+        ),
+    ) &&
+    value.conflicts.every((item) =>
+      unclear.some(
+        (finding) =>
+          finding.id === (item as RequirementConflict).finding_id &&
+          finding.question_ids.length > 0 &&
+          (item as RequirementConflict).question_ids.length > 0 &&
+          (item as RequirementConflict).question_ids.every(
+            (id) =>
+              questionIds.has(id) &&
+              questions.some(
+                (question) =>
+                  question.id === id &&
+                  question.finding_ids.includes(finding.id),
+              ),
+          ),
+      ),
+    ) &&
+    value.exclusions.every((item) =>
+      findingIds.has((item as ScopeExclusion).finding_id),
+    ) &&
     brief.every(
       (item) =>
         item.finding_ids.every((id) => findingIds.has(id)) &&
@@ -205,11 +330,31 @@ export function isPromptAnalysis(
             criterion.question_ids.every((id) => questionIds.has(id)),
         ),
     );
+  const supplementalReferencesExist =
+    value.technical_dependencies.every(
+      (item) =>
+        (item as TechnicalDependency).finding_ids.every((id) =>
+          findingIds.has(id),
+        ) &&
+        (item as TechnicalDependency).question_ids.every((id) =>
+          questionIds.has(id),
+        ),
+    ) &&
+    value.handoff_documentation.every(
+      (item) =>
+        (item as HandoffDocumentation).finding_ids.every((id) =>
+          findingIds.has(id),
+        ) &&
+        (item as HandoffDocumentation).question_ids.every((id) =>
+          questionIds.has(id),
+        ),
+    );
   const hasRequiredQuestions = questions.some((question) => question.required);
 
   return (
     countsMatch &&
     referencesExist &&
+    supplementalReferencesExist &&
     (readiness === "needs_answers") === hasRequiredQuestions
   );
 }
@@ -221,6 +366,12 @@ export function createEmptyPromptAnalysis(
     original_request: originalRequest,
     goal: "A prompt is needed to prepare a project brief.",
     readiness: "needs_answers",
+    prompt_score: {
+      clarity: 0,
+      completeness: 0,
+      specificity: 0,
+      feedback: "Add prompt text to receive a quality score.",
+    },
     counts: { confirmed: 0, unclear: 0, missing: 1 },
     confirmed: [],
     unclear: [],
@@ -231,9 +382,13 @@ export function createEmptyPromptAnalysis(
         detail:
           "Links are stored as references only, so their page contents are unavailable for analysis.",
         evidence: [],
+        evidenceQuote: "",
         question_ids: ["prompt-text-needed"],
       },
     ],
+    conditionals: [],
+    conflicts: [],
+    exclusions: [],
     questions: [
       {
         id: "prompt-text-needed",
@@ -255,6 +410,8 @@ export function createEmptyPromptAnalysis(
       },
     ],
     deliverables: [],
+    technical_dependencies: [],
+    handoff_documentation: [],
     developer_defaults: [],
   };
 }
@@ -266,22 +423,15 @@ export function findHighlightRanges(
   const ranges: EvidenceRange[] = [];
 
   for (const highlight of highlights) {
-    let searchFrom = 0;
-    let start = -1;
-    for (
-      let occurrence = 0;
-      occurrence < highlight.occurrence;
-      occurrence += 1
-    ) {
-      start = text.indexOf(highlight.text, searchFrom);
-      if (start === -1) break;
-      searchFrom = start + highlight.text.length;
-    }
-
-    if (start !== -1) {
+    const match = findNormalizedRange(
+      text,
+      highlight.text,
+      highlight.occurrence,
+    );
+    if (match) {
       ranges.push({
-        start,
-        end: start + highlight.text.length,
+        start: match.start,
+        end: match.end,
         category: highlight.category,
       });
     }
@@ -302,6 +452,53 @@ export function findHighlightRanges(
   }, []);
 }
 
+function findNormalizedRange(
+  text: string,
+  phrase: string,
+  occurrence: number,
+): { start: number; end: number } | null {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let normalized = "";
+  let whitespaceStart = -1;
+  let whitespaceEnd = -1;
+
+  for (let index = 0; index < text.length; index += 1) {
+    if (/\s/u.test(text[index])) {
+      if (normalized.length) {
+        if (whitespaceStart < 0) whitespaceStart = index;
+        whitespaceEnd = index + 1;
+      }
+      continue;
+    }
+
+    if (whitespaceStart >= 0) {
+      normalized += " ";
+      starts.push(whitespaceStart);
+      ends.push(whitespaceEnd);
+      whitespaceStart = -1;
+      whitespaceEnd = -1;
+    }
+    normalized += text[index];
+    starts.push(index);
+    ends.push(index + 1);
+  }
+
+  const normalizedPhrase = phrase.replace(/\s+/gu, " ").trim();
+  let searchFrom = 0;
+  let found = -1;
+  for (let current = 0; current < occurrence; current += 1) {
+    found = normalized.indexOf(normalizedPhrase, searchFrom);
+    if (found < 0) return null;
+    searchFrom = found + normalizedPhrase.length;
+  }
+
+  return {
+    start: starts[found],
+    end: ends[found + normalizedPhrase.length - 1],
+  };
+}
+
 function isConfirmedFinding(
   value: unknown,
   originalRequest: string,
@@ -311,6 +508,7 @@ function isConfirmedFinding(
     isRecord(value) &&
     isFindingIdentity(value) &&
     isNonEmptyString(value.detail) &&
+    isEvidenceQuote(value, originalRequest, answers) &&
     Array.isArray(value.evidence) &&
     value.evidence.length > 0 &&
     value.evidence.every((item) => isEvidence(item, originalRequest, answers))
@@ -327,6 +525,9 @@ function isOpenFinding(
     isRecord(value) &&
     isFindingIdentity(value) &&
     isNonEmptyString(value.detail) &&
+    (requiresEvidence
+      ? isEvidenceQuote(value, originalRequest, answers)
+      : value.evidenceQuote === "") &&
     Array.isArray(value.evidence) &&
     (requiresEvidence
       ? value.evidence.length > 0
@@ -335,6 +536,58 @@ function isOpenFinding(
       isEvidence(item, originalRequest, answers),
     ) &&
     isStringIdArray(value.question_ids)
+  );
+}
+
+function isConditionalRequirement(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): value is ConditionalRequirement {
+  return (
+    isRecord(value) &&
+    isValidId(value.id) &&
+    isValidId(value.finding_id) &&
+    isNonEmptyString(value.condition) &&
+    isNonEmptyString(value.trigger) &&
+    isNonEmptyString(value.impact) &&
+    isStringIdArray(value.question_ids) &&
+    isSourceQuote(value.evidenceQuote, originalRequest, answers)
+  );
+}
+
+function isRequirementConflict(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): value is RequirementConflict {
+  return (
+    isRecord(value) &&
+    isValidId(value.id) &&
+    isValidId(value.finding_id) &&
+    isNonEmptyString(value.topic) &&
+    isNonEmptyString(value.explanation) &&
+    isNonEmptyString(value.evidenceQuote) &&
+    isNonEmptyString(value.conflictingEvidenceQuote) &&
+    isStringIdArray(value.question_ids) &&
+    normalizeWhitespace(value.evidenceQuote) !==
+      normalizeWhitespace(value.conflictingEvidenceQuote) &&
+    isSourceQuote(value.evidenceQuote, originalRequest, answers) &&
+    isSourceQuote(value.conflictingEvidenceQuote, originalRequest, answers)
+  );
+}
+
+function isScopeExclusion(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): value is ScopeExclusion {
+  return (
+    isRecord(value) &&
+    isValidId(value.id) &&
+    isValidId(value.finding_id) &&
+    isNonEmptyString(value.scope) &&
+    isSourceQuote(value.evidenceQuote, originalRequest, answers)
   );
 }
 
@@ -394,6 +647,27 @@ function isDeveloperDefault(value: unknown): value is DeveloperDefault {
   );
 }
 
+function isTechnicalDependency(value: unknown): value is TechnicalDependency {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.name) &&
+    isNonEmptyString(value.purpose) &&
+    isItemStatus(value.status) &&
+    isStringIdArray(value.finding_ids) &&
+    isStringIdArray(value.question_ids)
+  );
+}
+
+function isHandoffDocumentation(value: unknown): value is HandoffDocumentation {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.section) &&
+    isNonEmptyString(value.content) &&
+    isStringIdArray(value.finding_ids) &&
+    isStringIdArray(value.question_ids)
+  );
+}
+
 function isFindingIdentity(
   value: Record<string, unknown>,
 ): value is Record<string, string> {
@@ -430,15 +704,61 @@ function isEvidence(
   return false;
 }
 
+function isEvidenceQuote(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): boolean {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value.evidenceQuote) ||
+    !Array.isArray(value.evidence)
+  ) {
+    return false;
+  }
+  return (
+    value.evidence.some(
+      (item) =>
+        isRecord(item) &&
+        item.quote === value.evidenceQuote &&
+        isEvidence(item, originalRequest, answers),
+    ) && isSourceQuote(value.evidenceQuote, originalRequest, answers)
+  );
+}
+
+function isSourceQuote(
+  quote: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): quote is string {
+  return (
+    isNonEmptyString(quote) &&
+    (hasNormalizedOccurrence(originalRequest, quote) ||
+      [...answers.values()].some((text) =>
+        hasNormalizedOccurrence(text, quote),
+      ))
+  );
+}
+
 function hasOccurrence(text: string, phrase: string, occurrence: number) {
+  const normalizedText = text.replace(/\s+/gu, " ").trim();
+  const normalizedPhrase = phrase.replace(/\s+/gu, " ").trim();
   let searchFrom = 0;
   let index = -1;
   for (let found = 0; found < occurrence; found += 1) {
-    index = text.indexOf(phrase, searchFrom);
+    index = normalizedText.indexOf(normalizedPhrase, searchFrom);
     if (index === -1) return false;
-    searchFrom = index + phrase.length;
+    searchFrom = index + normalizedPhrase.length;
   }
   return true;
+}
+
+function hasNormalizedOccurrence(text: string, phrase: string): boolean {
+  return normalizeWhitespace(text).includes(normalizeWhitespace(phrase));
+}
+
+function normalizeWhitespace(value: string): string {
+  return value.replace(/\s+/gu, " ").trim();
 }
 
 function isStringIdArray(value: unknown): value is string[] {

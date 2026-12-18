@@ -102,8 +102,8 @@ const freelancer: WorkspaceNavItem[] = [
     sections: [section("Requirements", "projects"), section("Questions", "questions"), section("Responses", "responses"), section("Changes", "changes")] },
   { label: "Analyze", href: "/workspace/analyze", icon: Code2,
     sections: [section("Request", "analyze"), section("Requirements", "requirements")] },
-  { label: "Documents", href: "/workspace/brief", icon: FileText,
-    sections: [section("Project Brief", "brief"), section("Deliverables", "deliverables"), section("Open Decisions", "decisions"), section("Review & Copy", "review")] },
+  { label: "History", href: "/workspace/history", icon: FileText,
+    sections: [section("History", "history"), section("Project Brief", "brief"), section("Deliverables", "deliverables"), section("Open Decisions", "decisions"), section("Review & Copy", "review")] },
 ];
 const primaryNavigation: Record<WorkingIdentity, WorkspaceNavItem[]> = {
   freelancer,
@@ -113,8 +113,8 @@ const primaryNavigation: Record<WorkingIdentity, WorkspaceNavItem[]> = {
     { label: "Home", href: "/workspace", icon: Home },
     { label: "Requirements", href: "/workspace/analyze", icon: FileText,
       sections: [section("Your request", "analyze"), section("Project", "projects"), section("Scope", "requirements"), section("Review", "review")] },
-    { label: "Questions", href: "/workspace/questions", icon: MessageCircleQuestion },
-    { label: "Changes", href: "/workspace/changes", icon: RefreshCcw },
+    { label: "Interaction", href: "/workspace/questions", icon: MessageCircleQuestion,
+      sections: [section("Request Changes", "changes")] },
   ],
   general: [
     { label: "Home", href: "/workspace", icon: Home },

@@ -4,12 +4,11 @@ services:
       context: .
       target: api
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_PRIMARY_MODEL: ${OPENAI_PRIMARY_MODEL:-gpt-6.1-terra}
-      OPENAI_FALLBACK_MODEL: ${OPENAI_FALLBACK_MODEL:-gpt-6-luna}
-      OPENAI_REQUEST_TIMEOUT_MS: ${OPENAI_REQUEST_TIMEOUT_MS:-100000}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your environment}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+      ANALYSIS_PROVIDER: tokenrouter
+      TOKENROUTER_API_KEY: ${TOKENROUTER_API_KEY:-}
+      TOKENROUTER_MODELS: ${TOKENROUTER_MODELS:-openai/gpt-6.3-astra,google/gemini-4-neon}
+      TOKENROUTER_BASE_URL: ${TOKENROUTER_BASE_URL:-https://api.tokenrouter.com/v1}
+      TOKENROUTER_REQUEST_TIMEOUT_MS: ${TOKENROUTER_REQUEST_TIMEOUT_MS:-60000}
       HOST: 0.0.0.0
       ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
       DATABASE_URL: ${DATABASE_URL:-}

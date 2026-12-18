@@ -9,7 +9,8 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { routes } from "../../../app/routes";
-import { analyzePrompt } from "../../../shared/utils/analyzePrompt";
+import { PromptScoreboard } from "../../../shared/components/PromptScoreboard";
+import { analyzeUpdatedPrompt } from "../../../shared/utils/analyzePrompt";
 import {
   findHighlightRanges,
   isPromptAnalysis,
@@ -386,6 +387,7 @@ function AnalysisReport({
             </span>
           ))}
         </div>
+        <PromptScoreboard score={data.analysis.prompt_score} />
       </section>
 
       <section
@@ -489,57 +491,6 @@ function AnalysisReport({
           onDismiss={onDismissFinding}
         />
       </div>
-      <section className="report-input-box" aria-label="Complete project brief">
-        <h3>Project brief</h3>
-        {data.analysis.brief.length ? (
-          data.analysis.brief.map((item, index) => (
-            <article key={index}>
-              <h4>{item.label}</h4>
-              <p>{item.value}</p>
-            </article>
-          ))
-        ) : (
-          <p>No brief fields were returned.</p>
-        )}
-      </section>
-      <section className="report-input-box" aria-label="Complete deliverables">
-        <h3>Deliverables and acceptance criteria</h3>
-        {data.analysis.deliverables.length ? (
-          data.analysis.deliverables.map((item, index) => (
-            <article key={index}>
-              <h4>
-                {item.title} ? {item.status}
-              </h4>
-              <p>{item.detail}</p>
-              <ul>
-                {item.acceptance_criteria.map((criterion, i) => (
-                  <li key={i}>
-                    {criterion.check} ? {criterion.status}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))
-        ) : (
-          <p>No deliverables were returned.</p>
-        )}
-      </section>
-      <section
-        className="report-input-box"
-        aria-label="Suggested developer defaults"
-      >
-        <h3>Suggested defaults</h3>
-        {data.analysis.developer_defaults.length ? (
-          data.analysis.developer_defaults.map((item, index) => (
-            <article key={index}>
-              <h4>{item.decision}</h4>
-              <p>{item.default}</p>
-            </article>
-          ))
-        ) : (
-          <p>No defaults were suggested.</p>
-        )}
-      </section>
     </section>
   );
 }
@@ -559,20 +510,11 @@ function completeReportText(data: ReportData) {
       (f) =>
         `${f.category.toUpperCase()}: ${f.title}\n${f.detail}\n${f.evidence.map((e) => `${e.source === "answer" ? `Answer ${e.answer_id}` : "Request"} (occurrence ${e.occurrence}): ${e.quote}`).join("\n")}`,
     ),
-    "PROJECT BRIEF",
-    ...analysis.brief.map((item) => `${item.label}: ${item.value}`),
-    "DELIVERABLES",
-    ...analysis.deliverables.map(
-      (item) =>
-        `${item.title} (${item.status})\n${item.detail}\n${item.acceptance_criteria.map((c) => `- ${c.check} (${c.status})`).join("\n")}`,
-    ),
     "QUESTIONS",
     ...analysis.questions.map(
       (q) =>
         `${q.question} (${q.priority}; ${q.required ? "required" : "optional"})\n${q.options.join(" / ")}${q.condition ? `\nIf: ${q.condition}` : ""}`,
     ),
-    "SUGGESTED DEFAULTS",
-    ...analysis.developer_defaults.map((d) => `${d.decision}: ${d.default}`),
   ].join("\n\n");
 }
 
@@ -627,9 +569,13 @@ export function Report() {
   const reportData = data;
   const currentReport = followUpReport ?? reportData;
   const currentReportKey = followUpReport ? "answered" : "user-input";
+  const recordedQuestionIds = new Set(
+    currentReport.clarificationAnswers.map((answer) => answer.question_id),
+  );
   const suggestedQuestions = currentReport.analysis.questions.filter(
     (question) =>
-      question.finding_ids.some((id) => !dismissedFindingIds.has(id)),
+      question.finding_ids.some((id) => !dismissedFindingIds.has(id)) &&
+      !recordedQuestionIds.has(question.id),
   );
   const questionsForCopy = suggestedQuestions
     .map((question, index) => `${index + 1}. ${question.question}`)
@@ -684,7 +630,7 @@ export function Report() {
     submittingAnswers.current = true;
     setIsSubmittingAnswers(true);
     try {
-      const analysis = await analyzePrompt(
+      const analysis = await analyzeUpdatedPrompt(
         reportData.requestText,
         clarificationAnswers,
       );
@@ -880,13 +826,12 @@ export function Report() {
                 );
               })}
               <p className="report-answer-disclosure">
-                Submitting sends the original request, previous answers, and
-                these new answers to Google Gemini for another analysis. API use
-                may incur charges.
+                Submitting sends the original request and your answers to
+                TokenRouter for another analysis. API use may incur charges.
               </p>
               {isSubmittingAnswers ? (
                 <p className="report-follow-up-status" role="status">
-                  Detailed Analysis is being done, Your Patience is impressive!
+                  Updating analysis…
                 </p>
               ) : null}
               {submitError ? (

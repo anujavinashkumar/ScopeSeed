@@ -175,7 +175,6 @@ export function Auth({ mode }: { mode: AuthMode }) {
                 if (next === "client") setRole("client");
                 else if (next === "freelancer") setRole("user");
               }}
-              unavailableRoles={{ general: "Individual account selection is not connected to this form yet. Available in the demo." }}
             />
 
             <form className="auth-form" onSubmit={submit}>

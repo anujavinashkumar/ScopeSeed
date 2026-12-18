@@ -8,6 +8,10 @@ export default defineConfig(({ mode }) => {
       changeOrigin: false,
       headers: { origin: "http://127.0.0.1:5173" },
     },
+    "/health": {
+      target: API_PROXY_TARGET || "http://127.0.0.1:3001",
+      changeOrigin: false,
+    },
   };
 
   return {

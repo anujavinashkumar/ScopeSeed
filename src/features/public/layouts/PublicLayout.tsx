@@ -1,15 +1,15 @@
-import { useLayoutEffect } from "react";
+import { Suspense, useLayoutEffect } from "react";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
-import { PublicHeader } from "./PublicHeader";
-import { PublicFooter } from "./PublicFooter";
+import { PublicHeader } from "../components/PublicHeader";
+import { PublicFooter } from "../components/PublicFooter";
 import { routes } from "../../../app/routes";
 import { BRAND } from "../../../shared/config/brand";
+import { RoutePending } from "../../../shared/components/RoutePending";
 
 const scrollPositions = new Map<string, number>();
 
 export function PublicLayout() {
   const location = useLocation();
-  const navigationType = useNavigationType();
   useLayoutEffect(() => {
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
@@ -29,6 +29,27 @@ export function PublicLayout() {
       document.removeEventListener("click", record, true);
     };
   }, [location.key]);
+
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <PublicHeader key={location.pathname} />
+      <main id="main" tabIndex={-1}>
+        <Suspense fallback={<RoutePending />}>
+          <Outlet />
+          <PublicPageNavigation />
+        </Suspense>
+      </main>
+      <PublicFooter />
+    </>
+  );
+}
+
+function PublicPageNavigation() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
   useLayoutEffect(() => {
     const page = [
       routes.home,
@@ -65,17 +86,5 @@ export function PublicLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [location.pathname, location.hash, location.key, navigationType]);
-
-  return (
-    <>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <PublicHeader key={location.pathname} />
-      <main id="main" tabIndex={-1}>
-        <Outlet />
-      </main>
-      <PublicFooter />
-    </>
-  );
+  return null;
 }

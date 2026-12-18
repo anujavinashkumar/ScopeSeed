@@ -1,5 +1,6 @@
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
 import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from "react";
+import { Mic, Square } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   findings,
@@ -244,6 +245,8 @@ function PromptInputPanel({ id }: { id: string }) {
   const [references, setReferences] = useState<string[]>(savedDraft.references);
   const [linkMessage, setLinkMessage] = useState<SourceMessage | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   const registrationDialog = useRef<HTMLDialogElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
@@ -262,7 +265,6 @@ function PromptInputPanel({ id }: { id: string }) {
     registrationDialog.current?.close();
     submitButton.current?.focus();
   }
-
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -322,6 +324,10 @@ function PromptInputPanel({ id }: { id: string }) {
         text: `Text extracted from ${file.name}.${warningMessage}`,
       });
     } catch (error) {
+      if (error instanceof GuestAllowanceUsed) {
+        registrationDialog.current?.showModal();
+        return;
+      }
       const detail =
         error instanceof Error ? error.message : "Unknown file parsing error.";
       setUploadMessage({
@@ -331,6 +337,157 @@ function PromptInputPanel({ id }: { id: string }) {
     } finally {
       setIsReadingFile(false);
       input.value = "";
+    }
+  }
+
+  async function handleVoiceFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const fileName = file.name.toLowerCase();
+    const supported =
+      file.type.startsWith("audio/") ||
+      [".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".webm"].some(
+        (extension) => fileName.endsWith(extension),
+      );
+    if (!supported) {
+      setUploadMessage({
+        kind: "error",
+        text: "Choose MP3, WAV, M4A, OGG, FLAC, AAC, or WebM.",
+      });
+      input.value = "";
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadMessage({
+        kind: "error",
+        text: "Choose a voice recording smaller than 25 MB.",
+      });
+      input.value = "";
+      return;
+    }
+
+    setUploadMessage(null);
+    setIsReadingFile(true);
+    try {
+      const form = new FormData();
+      form.append("audio", file, file.name);
+      const response = await fetch("/api/source/voice/transcribe", {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(120000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        detail?: string;
+        error?: string;
+      } | null;
+      if (!response.ok)
+        throw new Error(
+          result?.detail || result?.error || "Voice transcription failed.",
+        );
+      if (!result?.text) throw new Error("No speech could be recognized.");
+      setRequestText((current) =>
+        current.trim() ? `${current.trim()} ${result.text}` : result.text!,
+      );
+      setSourceFileName(file.name);
+      setUploadMessage({
+        kind: "success",
+        text: `Voice text extracted from ${file.name}.`,
+      });
+    } catch (error) {
+      setUploadMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Voice transcription failed.",
+      });
+    } finally {
+      setIsReadingFile(false);
+      input.value = "";
+    }
+  }
+
+  async function toggleVoiceInput() {
+    if (isListening) {
+      mediaRecorderRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setUploadMessage({
+        kind: "error",
+        text: "Voice recording is not supported by this browser.",
+      });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setIsListening(false);
+        const blob = new Blob(chunks, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        if (!blob.size) return;
+        setIsReadingFile(true);
+        try {
+          const form = new FormData();
+          form.append("audio", blob, "voice-recording.webm");
+          const response = await fetch("/api/source/voice/transcribe", {
+            method: "POST",
+            body: form,
+            signal: AbortSignal.timeout(120000),
+          });
+          const result = (await response.json().catch(() => null)) as {
+            text?: string;
+            detail?: string;
+            error?: string;
+          } | null;
+          if (!response.ok)
+            throw new Error(
+              result?.detail || result?.error || "Voice transcription failed.",
+            );
+          if (!result?.text) throw new Error("No speech could be recognized.");
+          setRequestText((current) =>
+            current.trim() ? `${current.trim()} ${result.text}` : result.text!,
+          );
+          setSourceFileName("Voice recording");
+          setUploadMessage({
+            kind: "success",
+            text: "Voice recording transcribed.",
+          });
+        } catch (error) {
+          setUploadMessage({
+            kind: "error",
+            text:
+              error instanceof Error
+                ? error.message
+                : "Voice transcription failed.",
+          });
+        } finally {
+          setIsReadingFile(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsListening(true);
+      setUploadMessage(null);
+    } catch (error) {
+      setUploadMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? `Microphone access failed. ${error.message}`
+            : "Microphone access failed.",
+      });
     }
   }
 
@@ -540,10 +697,6 @@ function PromptInputPanel({ id }: { id: string }) {
         },
       });
     } catch (error) {
-      if (error instanceof GuestAllowanceUsed) {
-        registrationDialog.current?.showModal();
-        return;
-      }
       const detail =
         error instanceof Error
           ? error.message
@@ -560,6 +713,7 @@ function PromptInputPanel({ id }: { id: string }) {
 
   const fileInputId = `${id}-source`;
   const linkInputId = `${id}-link`;
+  const voiceInputId = `${id}-voice`;
 
   return (
     <div className="quality-flow">
@@ -602,18 +756,32 @@ function PromptInputPanel({ id }: { id: string }) {
         />
         <div className="quality-text-actions">
           <span>{requestText.length} characters</span>
-          <button
-            type="button"
-            className="quality-clear-button"
-            onClick={clearPrompt}
-            disabled={
-              (!requestText && !references.length && !linkValue) ||
-              isReadingFile ||
-              isSubmitting
-            }
-          >
-            Clear
-          </button>
+          <div className="quality-text-action-buttons">
+            <button
+              type="button"
+              className={`quality-mic-button${isListening ? " listening" : ""}`}
+              onClick={() => void toggleVoiceInput()}
+              disabled={isReadingFile || isSubmitting}
+              aria-label={
+                isListening ? "Stop voice recording" : "Start voice input"
+              }
+              title={isListening ? "Stop and transcribe" : "Voice input"}
+            >
+              {isListening ? <Square size={16} /> : <Mic size={17} />}
+            </button>
+            <button
+              type="button"
+              className="quality-clear-button"
+              onClick={clearPrompt}
+              disabled={
+                (!requestText && !references.length && !linkValue) ||
+                isReadingFile ||
+                isSubmitting
+              }
+            >
+              Clear
+            </button>
+          </div>
         </div>
         <div className="quality-source-grid">
           <div className="quality-source-option">
@@ -644,7 +812,10 @@ function PromptInputPanel({ id }: { id: string }) {
               <p className="quality-selected-file">
                 <span>Selected</span>
                 {sourceFileName}
-                <button type="button" onClick={() => setSourceFileName(null)}>
+                <button
+                  type="button"
+                  onClick={() => setSourceFileName(null)}
+                >
                   Remove
                 </button>
               </p>
@@ -671,10 +842,37 @@ function PromptInputPanel({ id }: { id: string }) {
                 className="button secondary quality-link-button"
                 type="button"
                 onClick={addLinkReference}
-                disabled={!linkValue.trim() || isSubmitting}
+                disabled={
+                  !linkValue.trim() || isSubmitting
+                }
               >
                 Add link
               </button>
+            </div>
+          </div>
+          <div className="quality-source-option">
+            <label className="quality-field-label" htmlFor={voiceInputId}>
+              Upload voice recording
+            </label>
+            <p className="quality-source-help">
+              MP3, WAV, M4A, OGG, FLAC, AAC or WebM · up to 25 MB
+            </p>
+            <div className="quality-upload-control">
+              <label
+                className="button secondary quality-upload-button"
+                htmlFor={voiceInputId}
+              >
+                Upload voice
+              </label>
+              <input
+                id={voiceInputId}
+                className="quality-file-input"
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm"
+                onChange={handleVoiceFileChange}
+                disabled={isReadingFile || isSubmitting}
+                aria-label="Upload a voice recording"
+              />
             </div>
           </div>
         </div>

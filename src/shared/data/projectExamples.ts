@@ -11,6 +11,8 @@ export type Finding = {
   evidenceSource?: string;
   evidence?: import("../utils/promptReport").Evidence[];
 };
+import type { PromptScore } from "../utils/promptReport";
+
 export type ProjectExample = {
   id: string;
   category: string;
@@ -18,6 +20,7 @@ export type ProjectExample = {
   summary: string;
   request: string;
   findings: Finding[];
+  qualityScore?: PromptScore;
 };
 const finding = (
   id: string,

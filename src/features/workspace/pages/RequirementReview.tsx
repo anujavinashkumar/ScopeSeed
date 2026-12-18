@@ -23,6 +23,7 @@ import {
   verifyEvidence,
   type EvidenceVerification,
 } from "../../../shared/utils/evidenceVerification";
+import { PromptScoreboard } from "../../../shared/components/PromptScoreboard";
 import "../styles/requirements.css";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 
@@ -297,6 +298,10 @@ export function RequirementReview() {
             : "This review uses bundled example findings."}
         </p>
       </div>
+
+      {analysisResult.qualityScore ? (
+        <PromptScoreboard score={analysisResult.qualityScore} />
+      ) : null}
 
       <section className="requirement-summary" aria-label="Requirement summary">
         <button

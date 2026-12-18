@@ -3,6 +3,114 @@
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
+.client-home {
+  display: grid;
+  justify-items: start;
+  gap: 28px;
+}
+.client-developer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.client-developer-avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+.client-developer-details {
+  min-width: 0;
+}
+.client-developer-details :is(h1, p) {
+  margin: 0;
+}
+.client-workspace .client-connect-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+.client-connect-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.client-workspace .client-connect-dialog .client-dialog-close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.client-connect-dialog .client-connection {
+  border: 0;
+  padding: 12px 0 0;
+  margin: 0;
+  background: transparent;
+}
+.client-connect-dialog h2 {
+  padding-right: 20px;
+}
+.client-request-form {
+  margin-top: 20px;
+}
+.client-interaction .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 20px;
+}
+.client-interaction .tabs button {
+  min-height: 44px;
+  padding: 10px 14px;
+  white-space: normal;
+}
+.client-question-pending {
+  border-left: 3px solid var(--primary);
+  padding-left: 16px;
+}
+.client-workspace
+  :is(button, .workspace-new-button, .workspace-secondary-action) {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .client-connect-dialog[open],
+  .client-tab-content:not([hidden]) {
+    animation: client-enter 180ms ease-out;
+  }
+  @keyframes client-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
 .client-heading {
   display: flex;
   align-items: center;

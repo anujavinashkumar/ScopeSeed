@@ -1,5 +1,6 @@
 .onboarding-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background:
     radial-gradient(circle at 82% 12%, var(--hero-glow), transparent 24rem),
     var(--bg);
