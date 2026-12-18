@@ -81,6 +81,7 @@ export async function authenticate(
     password: string;
     name?: string;
     role?: WorkingIdentity;
+    interests?: string[];
   },
 ) {
   await request(mode, input);

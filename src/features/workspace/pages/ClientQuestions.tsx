@@ -1,3 +1,4 @@
+import { MicInput, MicTextarea } from "../components/MicField";
 import { ClientSharing } from "../components/ClientSharing";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -464,7 +465,7 @@ export function ClientQuestions() {
                   {canAnswerQuestions ? (
                     <label className="question-response">
                       Client response — recorded manually
-                      <textarea
+                      <MicTextarea
                         value={question.response}
                         rows={4}
                         placeholder="Record what the client clarified..."
@@ -595,7 +596,7 @@ export function ClientQuestions() {
             <h2 id="add-question-title">Add question</h2>
             <label>
               Question wording
-              <textarea
+              <MicTextarea
                 value={newWording}
                 rows={3}
                 onChange={(event) => setNewWording(event.target.value)}
@@ -603,7 +604,7 @@ export function ClientQuestions() {
             </label>
             <label>
               Category <span>Optional</span>
-              <input
+              <MicInput
                 value={newCategory}
                 onChange={(event) => setNewCategory(event.target.value)}
                 placeholder="Uncategorized"
@@ -625,7 +626,7 @@ export function ClientQuestions() {
             </label>
             <label>
               Explanation <span>Optional</span>
-              <textarea
+              <MicTextarea
                 value={newExplanation}
                 rows={3}
                 onChange={(event) => setNewExplanation(event.target.value)}
@@ -661,7 +662,7 @@ export function ClientQuestions() {
             <h2 id="edit-question-title">Edit question</h2>
             <label>
               Question wording
-              <textarea
+              <MicTextarea
                 value={editQuestion.wording}
                 rows={3}
                 onChange={(event) =>
@@ -674,7 +675,7 @@ export function ClientQuestions() {
             </label>
             <label>
               Category
-              <input
+              <MicInput
                 value={editQuestion.category}
                 onChange={(event) =>
                   setEditQuestion({
@@ -703,7 +704,7 @@ export function ClientQuestions() {
             </label>
             <label>
               Explanation
-              <textarea
+              <MicTextarea
                 value={editQuestion.explanation}
                 rows={3}
                 onChange={(event) =>

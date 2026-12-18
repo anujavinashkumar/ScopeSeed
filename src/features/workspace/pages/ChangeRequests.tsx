@@ -1,3 +1,4 @@
+import { MicTextarea } from "../components/MicField";
 import { useState, type FormEvent } from "react";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 import { useProject } from "../../../shared/context/ProjectContext";
@@ -54,7 +55,7 @@ export function ChangeRequests() {
         <form className="change-request-form" onSubmit={submit}>
           <label>
             What should change?
-            <textarea
+            <MicTextarea
               value={description}
               rows={5}
               onChange={(event) => setDescription(event.target.value)}
@@ -63,7 +64,7 @@ export function ChangeRequests() {
           </label>
           <label>
             Why is the change needed? <span>Optional</span>
-            <textarea
+            <MicTextarea
               value={reason}
               rows={3}
               onChange={(event) => setReason(event.target.value)}

@@ -1,3 +1,4 @@
+import { MicInput, MicTextarea } from "../components/MicField";
 import type { RequestDetails } from "../../../shared/types/project";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
 import {
@@ -471,7 +472,7 @@ function RequestAnalyzerForm() {
               <legend>Project Name</legend>
               <label>
                 Project Name
-                <input
+                <MicInput
                   maxLength={120}
                   value={requestDetails.title}
                   onChange={(e) =>
@@ -503,7 +504,7 @@ function RequestAnalyzerForm() {
             Include the original wording so ScopeSeed can identify requirements
             and their source evidence.
           </p>
-          <textarea
+          <MicTextarea
             id="original-request"
             name="originalRequest"
             value={draftRequest}

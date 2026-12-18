@@ -20,6 +20,14 @@ type AuthMode = "login" | "register";
 type AccountRole = "client" | "user";
 const DEMO_EMAIL = "demo@scopeseed.com";
 const DEMO_PASSWORD = "DemoPass123!";
+const INTEREST_OPTIONS = [
+  "Web Development",
+  "Mobile Development",
+  "AI / Machine Learning",
+  "UI / UX Design",
+  "Data Science",
+  "Cloud / DevOps",
+] as const;
 
 export function Auth({ mode }: { mode: AuthMode }) {
   const navigate = useNavigate();
@@ -32,6 +40,8 @@ export function Auth({ mode }: { mode: AuthMode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [interest, setInterest] = useState("");
+  const [otherInterest, setOtherInterest] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const isRegister = mode === "register";
@@ -66,6 +76,14 @@ export function Auth({ mode }: { mode: AuthMode }) {
       setError("Enter your name.");
       return;
     }
+    if (isRegister && role === "user" && !interest) {
+      setError("Select your area of interest.");
+      return;
+    }
+    if (isRegister && role === "user" && interest === "Other" && !otherInterest.trim()) {
+      setError("Enter your area of interest.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -74,6 +92,10 @@ export function Auth({ mode }: { mode: AuthMode }) {
         password,
         name: isRegister ? name.trim() : undefined,
         role: role === "client" ? "client" : "freelancer",
+        interests:
+          isRegister && role === "user"
+            ? [interest === "Other" ? otherInterest.trim() : interest]
+            : undefined,
       });
       setMessage(
         isRegister
@@ -194,6 +216,44 @@ export function Auth({ mode }: { mode: AuthMode }) {
                     />
                   </div>
                 </label>
+              )}
+              {isRegister && role === "user" && (
+                <fieldset className="auth-interests">
+                  <legend>Areas of interest</legend>
+                  <select
+                    className="auth-interest-select"
+                    name="interest"
+                    value={interest}
+                    onChange={(event) => {
+                      setInterest(event.target.value);
+                      if (event.target.value !== "Other") setOtherInterest("");
+                    }}
+                    required
+                  >
+                    <option value="" disabled>
+                      Select an area
+                    </option>
+                    {INTEREST_OPTIONS.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                    <option value="Other">Other</option>
+                  </select>
+                  {interest === "Other" && (
+                    <div className="auth-input auth-other-interest">
+                      <input
+                        name="otherInterest"
+                        type="text"
+                        placeholder="Enter your area of interest"
+                        value={otherInterest}
+                        onChange={(event) => setOtherInterest(event.target.value)}
+                        required
+                        autoFocus
+                      />
+                    </div>
+                  )}
+                </fieldset>
               )}
               <label>
                 <span>Email address</span>

@@ -47,11 +47,15 @@ export async function initializeAuthStore() {
       email TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       role TEXT NOT NULL,
+      interests JSONB NOT NULL DEFAULT '[]'::jsonb,
       password_salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `));
+  await withDatabase((pool) => pool.query(
+    "ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS interests JSONB NOT NULL DEFAULT '[]'::jsonb",
+  ));
   await withDatabase((pool) => pool.query(`
     CREATE TABLE IF NOT EXISTS auth_sessions (
       id TEXT PRIMARY KEY,
@@ -67,11 +71,12 @@ export async function initializeAuthStore() {
 export async function ensureDemoAccount(user) {
   if (!activePool) return;
   await withDatabase((pool) => pool.query(
-    `INSERT INTO auth_users (id, email, name, role, password_salt, password_hash)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO auth_users (id, email, name, role, interests, password_salt, password_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (email) DO UPDATE SET
        name = EXCLUDED.name,
        role = EXCLUDED.role,
+       interests = EXCLUDED.interests,
        password_salt = EXCLUDED.password_salt,
        password_hash = EXCLUDED.password_hash`,
     [
@@ -79,6 +84,7 @@ export async function ensureDemoAccount(user) {
       user.email,
       user.name,
       user.role,
+      JSON.stringify(user.interests ?? []),
       user.password.salt,
       user.password.hash,
     ],
@@ -88,7 +94,7 @@ export async function ensureDemoAccount(user) {
 export async function findAuthUserByEmail(email) {
   if (!activePool) return null;
   const result = await withDatabase((pool) => pool.query(
-    "SELECT id, email, name, role, password_salt, password_hash FROM auth_users WHERE email = $1",
+    "SELECT id, email, name, role, interests, password_salt, password_hash FROM auth_users WHERE email = $1",
     [email],
   ));
   return result.rows[0] ?? null;
@@ -97,13 +103,14 @@ export async function findAuthUserByEmail(email) {
 export async function createAuthUser(user) {
   if (!activePool) throw new Error("PostgreSQL authentication is not configured.");
   await withDatabase((pool) => pool.query(
-    `INSERT INTO auth_users (id, email, name, role, password_salt, password_hash)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+    `INSERT INTO auth_users (id, email, name, role, interests, password_salt, password_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [
       user.id,
       user.email,
       user.name,
       user.role,
+      JSON.stringify(user.interests ?? []),
       user.password.salt,
       user.password.hash,
     ],

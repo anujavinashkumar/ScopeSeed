@@ -1,3 +1,4 @@
+import { MicInput, MicTextarea } from "./MicField";
 import { WorkspaceUnavailable } from "../pages/WorkspaceUnavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -365,14 +366,14 @@ function ClientRequest() {
           <legend>Your project request</legend>
           <label>
             Project name <span>Optional</span>
-            <input
+            <MicInput
               value={draft.title}
               maxLength={160}
               onChange={(e) => update("title", e.target.value)}
             />
           </label>
           <label htmlFor="client-idea">Describe your requirements</label>
-          <textarea
+          <MicTextarea
             id="client-idea"
             value={draft.description}
             rows={7}
@@ -563,7 +564,7 @@ function ClientAnswers() {
               {q.response.trim() && (
                 <p className="client-note">Previous answer: {q.response}</p>
               )}
-              <textarea
+              <MicTextarea
                 id={`answer-${q.id}`}
                 rows={3}
                 value={response(q.id, q.response)}
@@ -828,7 +829,7 @@ function ClientChanges() {
         <form className="client-form client-section" onSubmit={submit}>
           <label>
             What would you like to add or change?
-            <textarea
+            <MicTextarea
               value={description}
               maxLength={10000}
               rows={4}
@@ -840,7 +841,7 @@ function ClientChanges() {
           </label>
           <label>
             Why is this needed? <span>Optional</span>
-            <textarea
+            <MicTextarea
               value={reason}
               maxLength={5000}
               rows={2}

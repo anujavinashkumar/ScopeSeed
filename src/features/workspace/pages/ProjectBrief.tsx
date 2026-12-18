@@ -1,3 +1,4 @@
+import { MicInput, MicTextarea } from "../components/MicField";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -465,7 +466,7 @@ export function ProjectBrief() {
                 }}
               >
                 <label htmlFor="brief-project-title">Project title</label>
-                <input
+                <MicInput
                   id="brief-project-title"
                   value={titleText}
                   onChange={(event) => setTitleText(event.target.value)}
@@ -547,7 +548,7 @@ export function ProjectBrief() {
                   <label htmlFor={`edit-${section.id}`}>
                     Edit {section.title}
                   </label>
-                  <textarea
+                  <MicTextarea
                     id={`edit-${section.id}`}
                     value={editText}
                     rows={6}

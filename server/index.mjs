@@ -272,8 +272,15 @@ const server = createServer(async (request, response) => {
       )
         ? body.role
         : "general";
+      const interests = Array.isArray(body.interests)
+        ? body.interests
+            .filter((interest) => typeof interest === "string")
+            .map((interest) => interest.trim())
+            .filter(Boolean)
+            .slice(0, 12)
+        : [];
       const password = hashPassword(body.password);
-      const user = { id: randomUUID(), name, email, role };
+      const user = { id: randomUUID(), name, email, role, interests };
       if (persistentAuth) {
         await createAuthUser({ ...user, password });
       } else {

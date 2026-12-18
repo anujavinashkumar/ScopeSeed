@@ -1,0 +1,44 @@
+.workspace-mic-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.client-form label > .workspace-mic-field {
+  font: inherit;
+  color: inherit;
+}
+
+.workspace-mic-field > :is(input, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding-inline-end: 52px !important;
+}
+
+.workspace-mic-field > textarea {
+  padding-block-end: 46px !important;
+}
+
+.workspace-mic-field > .workspace-mic-decoration {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--primary);
+  pointer-events: none;
+}
+
+.workspace-mic-field-multiline > .workspace-mic-decoration {
+  top: auto;
+  bottom: 12px;
+  transform: none;
+}
