@@ -20,6 +20,15 @@ type AuthMode = "login" | "register";
 type AccountRole = "client" | "user";
 const DEMO_EMAIL = "demo@scopeseed.com";
 const DEMO_PASSWORD = "DemoPass123!";
+const REGISTRATION_PASSWORD_PATTERN = /^[A-Za-z0-9@#!]{8,16}$/;
+const sanitizeRegistrationPassword = (value: string) =>
+  value.replace(/[^A-Za-z0-9@#!]/g, "").slice(0, 16);
+const EMAIL_PATTERN =
+  /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
+const REGISTRATION_EMAIL_PATTERN =
+  /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*@[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
+const sanitizeRegistrationEmail = (value: string) =>
+  value.replace(/[^A-Za-z0-9@.]/g, "").slice(0, 25);
 const INTEREST_OPTIONS = [
   "Web Development",
   "Mobile Development",
@@ -60,12 +69,28 @@ export function Auth({ mode }: { mode: AuthMode }) {
     setError("");
     setMessage("");
     const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (
+      isRegister &&
+      (normalizedEmail.length > 25 ||
+        !REGISTRATION_EMAIL_PATTERN.test(normalizedEmail))
+    ) {
+      setError(
+        "Use up to 25 characters with letters, numbers, @, and dots, and include a valid domain.",
+      );
+      return;
+    }
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
       setError("Enter a valid email address.");
       return;
     }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (isRegister && !REGISTRATION_PASSWORD_PATTERN.test(password)) {
+      setError(
+        "Use 8–16 characters with letters, numbers, and only @, #, or !.",
+      );
       return;
     }
     if (isRegister && password !== confirmPassword) {
@@ -210,6 +235,7 @@ export function Auth({ mode }: { mode: AuthMode }) {
                       type="text"
                       autoComplete="name"
                       placeholder="Your name"
+                      maxLength={20}
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       required
@@ -264,8 +290,15 @@ export function Auth({ mode }: { mode: AuthMode }) {
                     type="email"
                     autoComplete="email"
                     placeholder={DEMO_EMAIL}
+                    maxLength={isRegister ? 25 : undefined}
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) =>
+                      setEmail(
+                        isRegister
+                          ? sanitizeRegistrationEmail(event.target.value)
+                          : event.target.value,
+                      )
+                    }
                     required
                   />
                 </div>
@@ -282,8 +315,15 @@ export function Auth({ mode }: { mode: AuthMode }) {
                     }
                     placeholder={DEMO_PASSWORD}
                     minLength={8}
+                    maxLength={isRegister ? 16 : undefined}
                     value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                    onChange={(event) =>
+                      setPassword(
+                        isRegister
+                          ? sanitizeRegistrationPassword(event.target.value)
+                          : event.target.value,
+                      )
+                    }
                     required
                   />
                 </div>
@@ -299,9 +339,12 @@ export function Auth({ mode }: { mode: AuthMode }) {
                       autoComplete="new-password"
                       placeholder={DEMO_PASSWORD}
                       minLength={8}
+                      maxLength={16}
                       value={confirmPassword}
                       onChange={(event) =>
-                        setConfirmPassword(event.target.value)
+                        setConfirmPassword(
+                          sanitizeRegistrationPassword(event.target.value),
+                        )
                       }
                       required
                     />

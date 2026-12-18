@@ -31,6 +31,11 @@ const authUsers = new Map();
 const authSessions = new Map();
 const demoEmail = "demo@scopeseed.com";
 const demoPassword = "DemoPass123!";
+const registrationPasswordPattern = /^[A-Za-z0-9@#!]{8,16}$/;
+const emailPattern =
+  /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
+const registrationEmailPattern =
+  /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*@[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
 
 function parseCookies(request) {
   const cookies = {};
@@ -53,7 +58,16 @@ function setSessionCookie(response, sessionId) {
 function normalizeEmail(value) {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+  return emailPattern.test(email) ? email : null;
+}
+
+function normalizeRegistrationEmail(value) {
+  const email = normalizeEmail(value);
+  return email &&
+    email.length <= 25 &&
+    registrationEmailPattern.test(email)
+    ? email
+    : null;
 }
 
 function hashPassword(password, salt = randomBytes(16).toString("base64")) {
@@ -247,10 +261,21 @@ const server = createServer(async (request, response) => {
         throw new RequestError("Content-Type must be application/json.", 415);
       }
       const body = await readJsonBody(request);
-      const email = normalizeEmail(body?.email);
-      if (!email) throw new RequestError("Enter a valid email address.", 400);
+      const email = normalizeRegistrationEmail(body?.email);
+      if (!email) {
+        throw new RequestError(
+          "Use up to 25 characters with letters, numbers, @, and dots, and include a valid domain.",
+          400,
+        );
+      }
       if (typeof body.password !== "string" || body.password.length < 8) {
         throw new RequestError("Password must be at least 8 characters.", 400);
+      }
+      if (!registrationPasswordPattern.test(body.password)) {
+        throw new RequestError(
+          "Use 8–16 characters with letters, numbers, and only @, #, or !.",
+          400,
+        );
       }
       if (persistentAuth) {
         if (await findAuthUserByEmail(email)) {
@@ -336,6 +361,23 @@ const server = createServer(async (request, response) => {
       }
       if (!account || !verifyPassword(body.password, account.password)) {
         throw new RequestError("Email or password is incorrect.", 401);
+      }
+      if (body.role !== undefined) {
+        if (body.role !== "client" && body.role !== "freelancer") {
+          throw new RequestError(
+            "Select Client or Freelancer / Developer to sign in.",
+            400,
+          );
+        }
+        const accountRole = account.role === "client" ? "client" : "freelancer";
+        if (body.role !== accountRole) {
+          const accountRoleLabel =
+            accountRole === "client" ? "Client" : "Freelancer / Developer";
+          throw new RequestError(
+            `This account was registered as ${accountRoleLabel}. Select ${accountRoleLabel} to sign in.`,
+            403,
+          );
+        }
       }
       const sessionId = randomBytes(32).toString("base64url");
       const session = {

@@ -46,12 +46,58 @@ test("password registration and login create secure cookie sessions", async () =
     const base = `http://127.0.0.1:${port}`;
     await waitForApi(child, `${base}/health`);
 
+    for (const email of [
+      "missing-domain@",
+      "missing-tld@example",
+      "empty-label@example..com",
+      "with-hyphen@example-domain.com",
+      "with+plus@example.com",
+      "user1234567890@example.com",
+    ]) {
+      const invalidEmailResponse = await fetch(`${base}/api/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password: "CorrectHorse1!",
+          name: "Test User",
+          role: "client",
+        }),
+      });
+      assert.equal(invalidEmailResponse.status, 400, `${email} should be rejected`);
+    }
+
+    for (const password of [
+      "bad-password",
+      "TooLongPassword123!",
+      "short",
+    ]) {
+      const invalidPasswordResponse = await fetch(
+        `${base}/api/auth/register`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: "invalid-password@example.com",
+            password,
+            name: "Test User",
+            role: "client",
+          }),
+        },
+      );
+      assert.equal(
+        invalidPasswordResponse.status,
+        400,
+        `${password} should be rejected`,
+      );
+    }
+
     const registerResponse = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         email: "Test@Example.com",
-        password: "correct-horse-battery",
+        password: "CorrectHorse1!",
         name: "Test User",
         role: "client",
       }),
@@ -70,7 +116,7 @@ test("password registration and login create secure cookie sessions", async () =
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         email: "second@example.com",
-        password: "another-correct-password",
+        password: "AnotherPass2@",
         name: "Second User",
         role: "freelancer",
       }),
@@ -97,6 +143,22 @@ test("password registration and login create secure cookie sessions", async () =
     });
     assert.equal(badLogin.status, 401);
 
+    const wrongRoleLogin = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "test@example.com",
+        password: "CorrectHorse1!",
+        role: "freelancer",
+      }),
+    });
+    assert.equal(wrongRoleLogin.status, 403);
+    assert.match(
+      (await wrongRoleLogin.json()).error,
+      /registered as Client\. Select Client/,
+    );
+    assert.equal(wrongRoleLogin.headers.get("set-cookie"), null);
+
     const demoLogin = await fetch(`${base}/api/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -112,7 +174,8 @@ test("password registration and login create secure cookie sessions", async () =
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         email: "test@example.com",
-        password: "correct-horse-battery",
+        password: "CorrectHorse1!",
+        role: "client",
       }),
     });
     assert.equal(loginResponse.status, 200);
