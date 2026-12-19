@@ -85,6 +85,13 @@ export async function initializeAuthStore() {
   await withDatabase((pool) => pool.query(
     "CREATE INDEX IF NOT EXISTS prompt_history_user_created_idx ON prompt_history(user_id, created_at DESC)",
   ));
+  await withDatabase((pool) => pool.query(`
+    CREATE TABLE IF NOT EXISTS developer_connections (
+      client_id TEXT PRIMARY KEY REFERENCES auth_users(id) ON DELETE CASCADE,
+      developer_id TEXT NOT NULL UNIQUE REFERENCES auth_users(id) ON DELETE CASCADE,
+      connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `));
 }
 
 export async function ensureDemoAccount(user) {
@@ -167,6 +174,130 @@ export async function findAuthSession(sessionId) {
     role: row.role,
     phoneNumber: row.phone_number,
   };
+}
+
+export async function getDeveloperConnection(userId, role) {
+  const result = await withDatabase((pool) =>
+    pool.query(
+      `SELECT developer.name AS developer_name,
+              developer.phone_number AS developer_phone_number,
+              client.name AS client_name
+       FROM developer_connections connection
+       JOIN auth_users developer ON developer.id = connection.developer_id
+       JOIN auth_users client ON client.id = connection.client_id
+       WHERE ${role === "client" ? "connection.client_id" : "connection.developer_id"} = $1`,
+      [userId],
+    ),
+  );
+  const row = result.rows[0];
+  if (!row) return { developer: null, client: null };
+  return {
+    developer:
+      role === "client"
+        ? {
+            name: row.developer_name,
+            phoneNumber: row.developer_phone_number,
+          }
+        : null,
+    client: role === "client" ? null : { name: row.client_name },
+  };
+}
+
+export async function connectClientToDeveloper(clientId, phoneNumber) {
+  return withDatabase(async (pool) => {
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      const clientResult = await connection.query(
+        "SELECT id FROM auth_users WHERE id = $1 AND role = 'client' FOR UPDATE",
+        [clientId],
+      );
+      if (!clientResult.rows.length) {
+        await connection.query("ROLLBACK");
+        return { status: "client-not-found" };
+      }
+
+      const developers = await connection.query(
+        `SELECT id, name, phone_number
+         FROM auth_users
+         WHERE role IN ('developer', 'freelancer')
+           AND phone_number = $1
+         ORDER BY id
+         FOR UPDATE`,
+        [phoneNumber],
+      );
+      if (!developers.rows.length) {
+        await connection.query("ROLLBACK");
+        return { status: "not-found" };
+      }
+      if (developers.rows.length > 1) {
+        await connection.query("ROLLBACK");
+        return { status: "ambiguous" };
+      }
+
+      const developer = developers.rows[0];
+      const assigned = await connection.query(
+        "SELECT client_id FROM developer_connections WHERE developer_id = $1",
+        [developer.id],
+      );
+      if (
+        assigned.rows.length &&
+        assigned.rows[0].client_id !== clientId
+      ) {
+        await connection.query("ROLLBACK");
+        return { status: "busy" };
+      }
+
+      await connection.query(
+        `INSERT INTO developer_connections (client_id, developer_id)
+         VALUES ($1, $2)
+         ON CONFLICT (client_id) DO UPDATE
+         SET developer_id = EXCLUDED.developer_id, connected_at = NOW()`,
+        [clientId, developer.id],
+      );
+      await connection.query("COMMIT");
+      return {
+        status: "connected",
+        developer: {
+          name: developer.name,
+          phoneNumber: developer.phone_number,
+        },
+      };
+    } catch (error) {
+      await connection.query("ROLLBACK");
+      throw error;
+    } finally {
+      connection.release();
+    }
+  });
+}
+
+export async function disconnectClientFromDeveloper(clientId) {
+  return withDatabase(async (pool) => {
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      const clientResult = await connection.query(
+        "SELECT id FROM auth_users WHERE id = $1 AND role = 'client' FOR UPDATE",
+        [clientId],
+      );
+      if (!clientResult.rows.length) {
+        await connection.query("ROLLBACK");
+        return false;
+      }
+      const result = await connection.query(
+        "DELETE FROM developer_connections WHERE client_id = $1",
+        [clientId],
+      );
+      await connection.query("COMMIT");
+      return result.rowCount > 0;
+    } catch (error) {
+      await connection.query("ROLLBACK");
+      throw error;
+    } finally {
+      connection.release();
+    }
+  });
 }
 
 export async function createPromptHistoryEntry(id, userId, prompt, output) {

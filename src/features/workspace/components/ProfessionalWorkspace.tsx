@@ -145,6 +145,8 @@ export function ProfessionalWorkspace() {
                 </button>
               )}
             </div>
+            {analysisResult && <Link className="workspace-secondary-action" to="/workspace/requirements">View Analysis</Link>}
+            <Link to="/workspace/changes?request=current">Change requests</Link>
             <pre className="professional-source">{project.originalRequest}</pre>
             {requestDetails.references.length > 0 && (
               <section>
@@ -364,10 +366,12 @@ export function ProfessionalWorkspace() {
 }
 
 export function ProfessionalRequestContext() {
-  const { project, requestDetails, isSample } = useProject();
+  const { role } = useWorkingIdentity();
+  const { project, requestDetails, isSample, analysisResult } = useProject();
   const { pathname, search } = useLocation();
   if (
     !project ||
+    (role === "freelancer" && analysisResult && pathname !== "/workspace/projects") ||
     new URLSearchParams(search).get("request") !== "current" ||
     ![
       "/workspace/projects",
@@ -382,7 +386,7 @@ export function ProfessionalRequestContext() {
       className="professional-request-context"
       aria-label="Selected client request"
     >
-      <Link to="/workspace/projects">Back to Clients</Link>
+      <Link className="workspace-secondary-action" to="/workspace/projects">Change Client</Link>
       <h1>{project.title}</h1>
       <p>
         {requestDetails.clientName ||

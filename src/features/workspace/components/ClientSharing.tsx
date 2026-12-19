@@ -3,7 +3,7 @@ import { useProject } from "../../../shared/context/ProjectContext";
 
 import { SampleConversationContext } from "../utils/reportNavigation";
 
-export function ClientSharing({ onResponsesShown }: { onResponsesShown?: (id?: string) => void } = {}) {
+export function ClientSharing() {
   const conversation = useContext(SampleConversationContext);
   const {
     isSample,
@@ -17,9 +17,8 @@ export function ClientSharing({ onResponsesShown }: { onResponsesShown?: (id?: s
   const available =
     isSample && project && clientWorkspace.connected && questions.length > 0;
   if (conversation) return <div className="professional-sharing">
-    {!conversation.questionsAsked ? <button type="button" className="workspace-secondary-action" disabled={!available} onClick={conversation.askQuestions}>Ask client (simulated)</button>
-      : !conversation.responsesVisible ? <button type="button" className="workspace-secondary-action" onClick={() => { const id = conversation.showResponses(); onResponsesShown?.(id); }}>View client responses (simulated)</button>
-      : <span role="status">Client responses available (simulated)</span>}
+    <button type="button" className="workspace-secondary-action" disabled={!available || !questions.some(question => conversation.sendableIds.includes(question.id) && !conversation.pendingIds.includes(question.id))} onClick={() => conversation.askQuestions()}>Send Questions</button>
+    <p role="status">{conversation.pendingIds.length ? "Awaiting response" : conversation.responsesVisible ? "Responses ready for review" : ""}</p>
   </div>;
   return (
     <div className="professional-sharing">

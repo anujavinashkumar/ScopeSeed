@@ -24,9 +24,9 @@ type AuthMode = "login" | "register";
 type AccountRole = "client" | "user";
 const DEMO_EMAIL = "demo@scopeseed.com";
 const DEMO_PASSWORD = "DemoPass123!";
-const REGISTRATION_PASSWORD_PATTERN = /^[A-Za-z0-9@#!]{8,16}$/;
+const REGISTRATION_PASSWORD_PATTERN = /^[A-Za-z0-9@#!]{1,25}$/;
 const sanitizeRegistrationPassword = (value: string) =>
-  value.replace(/[^A-Za-z0-9@#!]/g, "").slice(0, 16);
+  value.replace(/[^A-Za-z0-9@#!]/g, "").slice(0, 25);
 const EMAIL_PATTERN =
   /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
 const REGISTRATION_EMAIL_PATTERN =
@@ -85,13 +85,13 @@ export function Auth({ mode }: { mode: AuthMode }) {
       setError("Enter a valid email address.");
       return;
     }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (!password) {
+      setError("Enter your password.");
       return;
     }
     if (isRegister && !REGISTRATION_PASSWORD_PATTERN.test(password)) {
       setError(
-        "Use 8–16 characters with letters, numbers, and only @, #, or !.",
+        "Use 1–25 characters with letters, numbers, and only @, #, or !.",
       );
       return;
     }
@@ -116,12 +116,7 @@ export function Auth({ mode }: { mode: AuthMode }) {
       setError("Enter your area of interest.");
       return;
     }
-    if (
-      isRegister &&
-      role === "user" &&
-      mobileNumber &&
-      !/^[6-9]\d{9}$/.test(mobileNumber)
-    ) {
+    if (isRegister && !/^[6-9]\d{9}$/.test(mobileNumber)) {
       setError("Enter a valid 10-digit Indian mobile number.");
       return;
     }
@@ -133,10 +128,7 @@ export function Auth({ mode }: { mode: AuthMode }) {
         password,
         name: isRegister ? name.trim() : undefined,
         role: role === "client" ? "client" : "freelancer",
-        mobileNumber:
-          isRegister && role === "user" && mobileNumber
-            ? mobileNumber
-            : undefined,
+        mobileNumber: isRegister ? mobileNumber : undefined,
         interests:
           isRegister && role === "user"
             ? [interest === "Other" ? otherInterest.trim() : interest]
@@ -438,9 +430,9 @@ export function Auth({ mode }: { mode: AuthMode }) {
                       )}
                     </fieldset>
                   )}
-                  {isRegister && role === "user" && (
+                  {isRegister && (
                     <label>
-                      <span>Mobile number (optional)</span>
+                      <span>Mobile number</span>
                       <div className="auth-input auth-phone-input">
                         <Phone size={18} aria-hidden="true" />
                         <span className="auth-country-code" aria-hidden="true">
@@ -465,6 +457,7 @@ export function Auth({ mode }: { mode: AuthMode }) {
                                 : digits;
                             setMobileNumber(nationalNumber.slice(0, 10));
                           }}
+                          required
                         />
                       </div>
                     </label>
@@ -502,8 +495,8 @@ export function Auth({ mode }: { mode: AuthMode }) {
                           isRegister ? "new-password" : "current-password"
                         }
                         placeholder={DEMO_PASSWORD}
-                        minLength={8}
-                        maxLength={isRegister ? 16 : undefined}
+                        minLength={isRegister ? 1 : undefined}
+                        maxLength={isRegister ? 25 : undefined}
                         value={password}
                         onChange={(event) =>
                           setPassword(
@@ -540,8 +533,8 @@ export function Auth({ mode }: { mode: AuthMode }) {
                           type="password"
                           autoComplete="new-password"
                           placeholder={DEMO_PASSWORD}
-                          minLength={8}
-                          maxLength={16}
+                          minLength={1}
+                          maxLength={25}
                           value={confirmPassword}
                           onChange={(event) =>
                             setConfirmPassword(

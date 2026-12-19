@@ -14,6 +14,7 @@ export function sampleReportHref(section: string) {
 export const SampleConversationContext = createContext<{
   questionsAsked: boolean;
   responsesVisible: boolean;
-  askQuestions: () => void;
-  showResponses: () => string | undefined;
+  pendingIds: string[];
+  sendableIds: string[];
+  askQuestions: (ids?: string[]) => void;
 } | null>(null);

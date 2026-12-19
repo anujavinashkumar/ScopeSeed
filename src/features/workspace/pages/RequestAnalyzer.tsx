@@ -448,6 +448,7 @@ function RequestAnalyzerForm() {
           sourceFileName,
           clarificationAnswers: answers,
           analysis,
+          analysisMode: "ai",
         },
       });
     } catch (error) {

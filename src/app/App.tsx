@@ -52,6 +52,11 @@ const Report = lazy(() =>
     default: module.Report,
   })),
 );
+const ClientAnswerPage = lazy(() =>
+  import("../features/public/pages/ClientAnswerPage").then((module) => ({
+    default: module.ClientAnswerPage,
+  })),
+);
 const NotFound = lazy(() =>
   import("../features/public/pages/NotFound").then((module) => ({
     default: module.NotFound,
@@ -168,6 +173,7 @@ export function App() {
             <Route path={routes.download.href} element={<Download />} />
             <Route path={routes.help.href} element={<Help />} />
             <Route path={routes.report.href} element={<Report />} />
+            <Route path={routes.ask.href} element={<ClientAnswerPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

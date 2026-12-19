@@ -34,6 +34,7 @@ const audiences = originalAudiences
   ]);
 
 import { routes } from "../../../../app/routes";
+import { HomeVideo } from "./HomeVideo";
 
 export function Home() {
   const [role, setRole] = useState(0);
@@ -64,9 +65,8 @@ export function Home() {
                 <span className="small-line" />A clearer start to every project
               </div>
               <h1 id="hero-title">
-                Clarity before
-                <br />
-                <em>creation.</em>
+                <span className="hero-title-line">Clarity before</span>
+                <em className="hero-title-line">creation.</em>
               </h1>
             </div>
             <div className="hero-intro">
@@ -78,12 +78,13 @@ export function Home() {
                 Understand what is confirmed, what needs clarification and what
                 is missing before you start building.
               </p>
-              <Actions />
+              <Actions label="What Am I Missing?" />
               <span className="hero-note">
                 Less guesswork. More shared understanding.
               </span>
             </div>
           </div>
+          <HomeVideo />
           <RequestTransformation id="examples-preview" />
           <RequestTransformation
             id="analyze-request"

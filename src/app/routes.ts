@@ -6,6 +6,7 @@ export const routes = {
   download: { href: "/download", title: "Download" },
   help: { href: "/help", title: "Help and Privacy" },
   report: { href: "/report", title: "Prompt report" },
+  ask: { href: "/ask", title: "Answer client questions" },
   login: { href: "/login", title: "Sign in" },
   register: { href: "/register", title: "Create account" },
   resetPassword: { href: "/reset-password", title: "Reset password" },

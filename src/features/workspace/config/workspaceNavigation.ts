@@ -103,7 +103,7 @@ const freelancer: WorkspaceNavItem[] = [
   { label: "Changes", href: "/workspace/changes", icon: RefreshCcw },
 ];
 const primaryNavigation: Record<WorkingIdentity, WorkspaceNavItem[]> = {
-  freelancer,
+  freelancer: freelancer.filter(item => item.href !== "/workspace/changes"),
   agency: freelancer,
   developer: freelancer.map(item => item.href === "/workspace/analyze" ? {...item, sections: [...(item.sections ?? []), section("Dependencies", "dependencies")]} : item),
   client: [

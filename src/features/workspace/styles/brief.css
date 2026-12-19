@@ -450,9 +450,9 @@
   font-weight: 800;
 }
 .brief-reset-dialog button:last-child {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
 }
 .brief-evidence-dialog header {
   display: flex;

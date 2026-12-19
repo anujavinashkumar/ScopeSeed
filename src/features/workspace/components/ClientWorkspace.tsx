@@ -13,17 +13,54 @@ import {
 } from "../utils/clientWorkspace";
 import { extractPdfText } from "../../../shared/utils/extractPdfText";
 import { extractDocxText } from "../../../shared/utils/extractDocxText";
-import { GuestAllowanceUsed } from "../../../shared/utils/guestAnalysis";
+import {
+  connectDeveloper,
+  DeveloperConnectionError,
+  completeDemoRequestConnection,
+  getDeveloperConnection,
+  type DeveloperConnection,
+  type DeveloperProfile,
+} from "../../../shared/utils/developerConnections";
+import {
+  analyzeGuestRequest,
+  GuestAllowanceUsed,
+} from "../../../shared/utils/guestAnalysis";
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
 import "../styles/client.css";
 
 export function ClientWorkspace() {
   const { pathname, hash } = useLocation();
   const page = pathname.split("/")[2] ?? "";
-  const { clientWorkspace, isSample } = useProject();
+  const { clientWorkspace, isSample, setClientWorkspace } = useProject();
+  const [developer, setDeveloper] = useState<DeveloperProfile | null>(null);
+  const [demoAccount, setDemoAccount] = useState(false);
+  const [connectionError, setConnectionError] = useState("");
+  const [connectionNotice, setConnectionNotice] = useState("");
   const connectionDialog = useRef<HTMLDialogElement>(null);
   const connectionButton = useRef<HTMLButtonElement>(null);
   const initiallyConnected = useRef(clientWorkspace.connected);
+  useEffect(() => {
+    if (isSample) return;
+    void getDeveloperConnection()
+      .then((connection) => {
+        setDeveloper(connection.developer);
+        setDemoAccount(connection.demoAccount);
+        setConnectionError("");
+      })
+      .catch((cause: unknown) => {
+        if (
+          cause instanceof DeveloperConnectionError &&
+          cause.status === 401
+        )
+          return;
+        setConnectionError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not check the developer connection. Please retry.",
+        );
+      });
+  }, [isSample]);
+  const connected = isSample ? clientWorkspace.connected : Boolean(developer);
   useEffect(() => {
     if (!initiallyConnected.current) connectionDialog.current?.showModal();
   }, []);
@@ -31,8 +68,29 @@ export function ClientWorkspace() {
     if (hash === "#connect-freelancer") connectionDialog.current?.showModal();
   }, [hash, pathname]);
   useEffect(() => {
-    if (clientWorkspace.connected) connectionDialog.current?.close();
-  }, [clientWorkspace.connected]);
+    if (connected) connectionDialog.current?.close();
+  }, [connected]);
+  async function completeDemoRequestOutput() {
+    try {
+      if (isSample) {
+        setClientWorkspace((current) => ({ ...current, connected: false }));
+      } else if (demoAccount) {
+        await completeDemoRequestConnection();
+        setDeveloper(null);
+      }
+      setConnectionNotice(
+        "Your request output is ready. The demo developer connection has been ended. You can connect again for another request.",
+      );
+      setConnectionError("");
+    } catch (cause) {
+      setConnectionError(
+        cause instanceof Error
+          ? cause.message
+          : "The request output is ready, but the demo connection could not be ended.",
+      );
+      throw cause;
+    }
+  }
   return (
     <div className="client-workspace">
       <dialog
@@ -54,31 +112,41 @@ export function ClientWorkspace() {
           <X size={20} aria-hidden="true" />
         </button>
         <ConnectFreelancer
-          onConnected={() => connectionDialog.current?.close()}
+          onConnected={(profile) => {
+            if (profile) {
+              setDeveloper(profile.developer);
+              setDemoAccount(profile.demoAccount);
+            }
+            setConnectionError("");
+            setConnectionNotice("");
+            connectionDialog.current?.close();
+          }}
         />
       </dialog>
+      {connectionNotice && <p role="status">{connectionNotice}</p>}
+      {connectionError && <p role="alert">{connectionError}</p>}
       {!page || page === "projects" ? (
         <section className="client-home" aria-label="Developer connection">
           <div className="client-developer-row">
             <span className="client-developer-avatar" aria-hidden="true">
-              {clientWorkspace.connected && isSample ? "SF" : "?"}
+              {connected && isSample ? "SF" : "?"}
             </span>
             <div className="client-developer-details">
               <h1>
-                {clientWorkspace.connected
+                {connected
                   ? isSample
                     ? demoFreelancer.name
-                    : "Connected developer"
+                    : developer?.name
                   : "No developer connected"}
               </h1>
-              {clientWorkspace.connected && isSample && (
+              {connected && isSample && (
                 <p>Demo code: {demoFreelancer.code}</p>
               )}
-              {clientWorkspace.connected && !isSample && (
-                <p>Developer details unavailable.</p>
+              {connected && !isSample && developer?.phoneNumber && (
+                <p>Developer mobile: {developer.phoneNumber}</p>
               )}
               <p className="client-connection-status">
-                {clientWorkspace.connected
+                {connected
                   ? isSample
                     ? "Connected · demo only"
                     : "Connected"
@@ -91,7 +159,7 @@ export function ClientWorkspace() {
               className="workspace-secondary-action"
               onClick={() => connectionDialog.current?.showModal()}
             >
-              {clientWorkspace.connected
+              {connected
                 ? "Change Developer"
                 : "Connect Developer"}
             </button>
@@ -102,7 +170,11 @@ export function ClientWorkspace() {
           </Link>
         </section>
       ) : ["new", "analyze"].includes(page) ? (
-        <ClientRequest />
+        <ClientRequest
+          demoAccount={demoAccount}
+          developerConnected={connected}
+          onDemoRequestOutput={completeDemoRequestOutput}
+        />
       ) : ["questions", "changes"].includes(page) ? (
         <ClientInteraction changes={page === "changes"} />
       ) : ["requirements", "review"].includes(page) ? (
@@ -148,7 +220,11 @@ function ClientInteraction({ changes }: { changes: boolean }) {
   );
 }
 
-function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
+function ConnectFreelancer({
+  onConnected,
+}: {
+  onConnected: (connection: DeveloperConnection | null) => void;
+}) {
   const { isSample, clientWorkspace, setClientWorkspace } = useProject();
   const [code, setCode] = useState("");
   const [found, setFound] = useState(false);
@@ -157,29 +233,49 @@ function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
   const pending = useRef(false);
   async function lookup(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || !isSample) return;
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
     setError("");
     setFound(false);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    if (code.trim().toUpperCase() !== demoFreelancer.code)
-      setError(`That demo code was not found. Try ${demoFreelancer.code}.`);
-    else setFound(true);
-    pending.current = false;
-    setBusy(false);
+    try {
+      if (isSample) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (
+          code.trim().toUpperCase() !== demoFreelancer.code &&
+          code.trim() !== demoFreelancer.mobileNumber
+        )
+          setError(`That demo code was not found. Try ${demoFreelancer.code}.`);
+        else setFound(true);
+        return;
+      }
+      const connection = await connectDeveloper(code.trim());
+      if (!connection.developer)
+        throw new Error("The developer account could not be connected.");
+      setClientWorkspace({ ...clientWorkspace, connected: true });
+      onConnected(connection);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not connect to this developer. Please try again.",
+      );
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
   return (
     <section className="client-connection" id="connect-freelancer">
       <h2 id="client-connect-title">Connect with your developer</h2>
-      <p>
-        {isSample
-          ? `Use ${demoFreelancer.code} to try a sample connection.`
-          : "Enter your developer’s registered mobile number."}
-      </p>
+      {isSample && (
+        <p className="client-demo-number">
+          Demo : {demoFreelancer.mobileNumber}
+        </p>
+      )}
       <form onSubmit={(event) => void lookup(event)}>
         <label htmlFor="freelancer-code">
-          {isSample ? "Demo developer code" : "Developer mobile number"}
+          Enter Your Developer Mobile Number
         </label>
         <div className="client-input-row">
           <input
@@ -194,20 +290,22 @@ function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
               setFound(false);
               setError("");
             }}
-            aria-describedby="connection-feedback"
+            aria-describedby={
+              "connection-feedback"
+            }
             disabled={busy}
             required
           />
-          <button className="workspace-new-button" disabled={busy || !isSample}>
-            {busy ? "Finding…" : "Find Developer"}
+          <button className="workspace-new-button" disabled={busy}>
+            {busy ? "Connecting…" : isSample ? "Find Developer" : "Connect Developer"}
           </button>
         </div>
       </form>
       <p id="connection-feedback" role={error ? "alert" : "status"}>
         {error ||
-          (!isSample
-            ? "Developer lookup and connection are not available yet. Your current connection will be kept."
-            : "Demo only. No real account will be connected.")}
+          (isSample
+            ? "Demo only. No real account will be connected."
+            : "Enter the developer's registered mobile number to connect.")}
       </p>
       {found && (
         <div className="client-confirm">
@@ -220,7 +318,7 @@ function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
             className="workspace-new-button"
             onClick={() => {
               setClientWorkspace({ ...clientWorkspace, connected: true });
-              onConnected();
+              onConnected(null);
             }}
           >
             Confirm Connection
@@ -231,7 +329,15 @@ function ConnectFreelancer({ onConnected }: { onConnected: () => void }) {
   );
 }
 
-function ClientRequest() {
+function ClientRequest({
+  demoAccount,
+  developerConnected,
+  onDemoRequestOutput,
+}: {
+  demoAccount: boolean;
+  developerConnected: boolean;
+  onDemoRequestOutput: () => Promise<void>;
+}) {
   const {
     isSample,
     clientWorkspace,
@@ -239,6 +345,8 @@ function ClientRequest() {
     submitDemoRequest,
     project,
     analysisResult,
+    importAnalysis,
+    requestDetails,
   } = useProject();
   const { draft } = clientWorkspace;
   const [error, setError] = useState("");
@@ -307,7 +415,12 @@ function ClientRequest() {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || submitted || !isSample) return;
+    if (
+      pending.current ||
+      submitted ||
+      (!isSample && (!demoAccount || !developerConnected))
+    )
+      return;
     const validation = validateClientRequest(draft);
     if (validation) {
       setError(validation);
@@ -315,6 +428,10 @@ function ClientRequest() {
     }
     if (isSample && !clientWorkspace.connected) {
       setError("Connect with the sample freelancer before submitting.");
+      return;
+    }
+    if (!isSample && !developerConnected) {
+      setError("Connect with a developer before submitting your demo request.");
       return;
     }
     if (
@@ -330,12 +447,39 @@ function ClientRequest() {
     setError("");
     try {
       if (isSample) {
+        const outputAvailable =
+          draft.description === analysisResult?.request;
         submitDemoRequest();
-        navigate(
-          draft.description === analysisResult?.request
-            ? "/workspace/questions"
-            : "/workspace/review",
+        navigate(outputAvailable ? "/workspace/questions" : "/workspace/review");
+        if (outputAvailable) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+          await onDemoRequestOutput();
+        }
+      } else if (demoAccount) {
+        const analysis = await analyzeGuestRequest(draft.description);
+        const references = draft.references
+          .split("\n")
+          .map((reference) => reference.trim())
+          .filter(Boolean);
+        importAnalysis(analysis, [], [], {
+          ...requestDetails,
+          title: draft.title.trim(),
+          references,
+        });
+        setClientWorkspace({
+          ...clientWorkspace,
+          submitted: { ...draft },
+          answersSubmitted: false,
+          scopeConfirmed: false,
+          questionDrafts: {},
+        });
+        navigate("/workspace/requirements");
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
         );
+        await onDemoRequestOutput();
       }
     } catch (cause) {
       if (cause instanceof GuestAllowanceUsed) dialog.current?.showModal();
@@ -413,7 +557,9 @@ function ClientRequest() {
         <p className="client-note">
           {isSample
             ? "This submits only to the sample freelancer. The original example has a prepared scope; custom ideas wait for review and will not receive invented results."
-            : "Your draft stays in this workspace. Sending requirements needs the shared-project integration; nothing has been submitted."}
+            : demoAccount
+              ? "The demo request is analyzed live. After its output appears, the developer connection ends; reconnect to submit another request."
+              : "Your draft stays in this workspace. Sending requirements needs the shared-project integration; nothing has been submitted."}
         </p>
         <p id="client-request-error" role={error ? "alert" : "status"}>
           {error ||
@@ -426,9 +572,19 @@ function ClientRequest() {
         <button
           ref={trigger}
           className="workspace-new-button"
-          disabled={busy || submitted || !isSample}
+          disabled={
+            busy ||
+            submitted ||
+            (!isSample && (!demoAccount || !developerConnected))
+          }
         >
-          {busy ? "Please wait…" : "Submit Requirements"}
+          {busy
+            ? demoAccount && !isSample
+              ? "Analyzing request…"
+              : "Please wait…"
+            : demoAccount && !isSample
+              ? "Analyze & Submit Request"
+              : "Submit Requirements"}
         </button>
         {submitted && (
           <Link

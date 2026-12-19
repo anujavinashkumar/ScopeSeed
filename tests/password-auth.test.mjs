@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { startPhoneNumberApiMock } from "./helpers/phone-number-api-mock.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -36,10 +37,16 @@ async function waitForApi(child, url) {
 
 test("password registration and login create secure cookie sessions", async () => {
   const port = await availablePort();
+  const phoneApi = await startPhoneNumberApiMock();
   const child = spawn(process.execPath, ["server/index.mjs"], {
     cwd: root,
     stdio: "ignore",
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    env: {
+      ...process.env,
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      PYTHON_SOURCE_API_URL: phoneApi.url,
+    },
   });
 
   try {
@@ -67,18 +74,35 @@ test("password registration and login create secure cookie sessions", async () =
       assert.equal(invalidEmailResponse.status, 400, `${email} should be rejected`);
     }
 
-    for (const password of [
-      "bad-password",
-      "TooLongPassword123!",
-      "short",
+    for (const [email, password] of [
+      ["one@x.dev", "a"],
+      ["max@x.dev", "a".repeat(25)],
     ]) {
+      const validPasswordResponse = await fetch(
+        `${base}/api/auth/register`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password,
+            name: "Test User",
+            role: "client",
+            mobileNumber: "9876543214",
+          }),
+        },
+      );
+      assert.equal(validPasswordResponse.status, 200);
+    }
+
+    for (const password of ["", "bad-password", "a".repeat(26)]) {
       const invalidPasswordResponse = await fetch(
         `${base}/api/auth/register`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            email: "invalid-password@example.com",
+            email: "badpass@test.dev",
             password,
             name: "Test User",
             role: "client",
@@ -105,6 +129,18 @@ test("password registration and login create secure cookie sessions", async () =
     });
     assert.equal(invalidMobileResponse.status, 400);
 
+    const missingMobileResponse = await fetch(`${base}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "nomobile@test.dev",
+        password: "CorrectHorse1!",
+        name: "Test User",
+        role: "client",
+      }),
+    });
+    assert.equal(missingMobileResponse.status, 400);
+
     const registerResponse = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -113,12 +149,14 @@ test("password registration and login create secure cookie sessions", async () =
         password: "CorrectHorse1!",
         name: "Test User",
         role: "client",
+        mobileNumber: "9876543212",
       }),
     });
     assert.equal(registerResponse.status, 200);
     const registeredUser = (await registerResponse.json()).user;
     assert.equal(registeredUser.role, "client");
     assert.equal(registeredUser.name, "Test User");
+    assert.equal(registeredUser.phoneNumber, "+919876543212");
     assert.match(
       registeredUser.id,
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
@@ -238,5 +276,6 @@ test("password registration and login create secure cookie sessions", async () =
       child.kill();
       await new Promise((resolve) => child.once("exit", resolve));
     }
+    await phoneApi.close();
   }
 });

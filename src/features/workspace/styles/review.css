@@ -400,9 +400,9 @@
   font-weight: 800;
 }
 .review-actions .copy-package {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
 }
 @media (max-width: 1023px) {
   .review-layout {

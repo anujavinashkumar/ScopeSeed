@@ -1,11 +1,11 @@
 import { Fragment, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
 import { ProjectProvider, useProject } from "../../../shared/context/ProjectContext";
-import { demoClient, demoClientAnswers, demoClientExample } from "../data/demoClient";
+import { demoClient, demoClientExample } from "../data/demoClient";
 import { SampleConversationContext, SampleReportContext } from "../utils/reportNavigation";
-import { recordSampleResponses } from "../utils/sampleConversation";
-import { ReportLink, ReportNavigation } from "./ReportNavigation";
+import { recordSampleResponses, sampleDemoAnswers } from "../utils/sampleConversation";
+import { ReportLink } from "./ReportNavigation";
 
+const ChangeRequests = lazy(() => import("../pages/ChangeRequests").then(m => ({ default: m.ChangeRequests })));
 const RequirementReview = lazy(() => import("../pages/RequirementReview").then((m) => ({ default: m.RequirementReview })));
 const ClientQuestions = lazy(() => import("../pages/ClientQuestions").then((m) => ({ default: m.ClientQuestions })));
 const ProjectBrief = lazy(() => import("../pages/ProjectBriefWorkflow").then((m) => ({ default: m.ProjectBriefWorkflow })));
@@ -21,16 +21,6 @@ function SampleClientConnection() {
     // No canned answers, changes, authenticated identity, or real project mutations.
   }, [requestDetails.clientName, project?.title, clientWorkspace, setClientWorkspace, setRequestDetails]);
   return null;
-}
-
-function SampleResponses({ changes }: { changes: boolean }) {
-  const { clientQuestions } = useProject();
-  const responses = clientQuestions.filter((question) => question.response.trim());
-  return <section>
-    <ReportNavigation />
-    <h2>{changes ? "Sample changes" : "Recorded sample responses"}</h2>
-    {changes ? <p>No changes recorded for this sample request.</p> : responses.length ? responses.map((question) => <article className="professional-response" key={question.id}><h3>{question.wording}</h3><p>{question.response}</p></article>) : <p>No client responses recorded.</p>}
-  </section>;
 }
 
 export function SampleClientReport({ report, section, compact = false }: { report: { title: string; storageKey: string }; section: string; compact?: boolean }) {
@@ -49,7 +39,7 @@ export function SampleClientReport({ report, section, compact = false }: { repor
         </div>
       </>}
       <Suspense fallback={<p role="status">Loading sample report…</p>}>
-        {["questions", "responses"].includes(section) ? <ClientQuestions /> : ["brief", "deliverables", "review"].includes(section) ? <ProjectBrief /> : section === "responses" || section === "changes" ? <SampleResponses changes={section === "changes"} /> : <RequirementReview />}
+        {["questions", "responses"].includes(section) ? <ClientQuestions /> : ["brief", "deliverables", "review"].includes(section) ? <ProjectBrief /> : section === "changes" ? <ChangeRequests /> : <RequirementReview />}
       </Suspense>
       </Container>
       </SampleConversation>
@@ -57,49 +47,58 @@ export function SampleClientReport({ report, section, compact = false }: { repor
   </ProjectProvider>;
 }
 
-export function SampleRequestHeader({ title, section, analyzed = false }: { title: string; section?: string; analyzed?: boolean }) {
+export function SampleRequestHeader({ title, analyzed = false }: { title: string; section?: string; analyzed?: boolean }) {
   const conversation = useContext(SampleConversationContext);
   return (
         <header className="client-request-header" aria-label="Client request">
-          <ReportLink className="client-request-back" to="/workspace/projects" aria-label="Back to Clients" title="Back to Clients">
-            <ArrowLeft size={20} aria-hidden="true" />
-          </ReportLink>
           <span className="professional-client-avatar" aria-hidden="true">AS</span>
           <div className="client-request-information">
+            <h1>{title}</h1>
             <div className="client-request-name">
               <strong>{demoClient.name}</strong>
               <span className="professional-demo-badge" title="Simulated request; no live AI or client messages" aria-label="Demo: simulated request, no live AI or client messages">Demo</span>
             </div>
-            <h1>{title}</h1>
             <p className="client-request-meta">
               <span><span className="sr-only">Mobile: </span>{demoClient.mobile}</span>
               <span><span className="sr-only">Request status: </span>{analyzed ? conversation?.responsesVisible ? "Responses recorded" : conversation?.questionsAsked ? "Questions asked" : "Analysis ready" : demoClient.status}</span>
             </p>
           </div>
-          {analyzed && <ReportLink className="workspace-secondary-action client-request-changes" to="/workspace/changes" aria-current={section === "changes" ? "page" : undefined}>
-            Client Changes
-          </ReportLink>}
+          <ReportLink className="workspace-secondary-action client-request-changes" to="/workspace/projects">Change Client</ReportLink>
         </header>
   );
 }
 
+type PendingReply = { id: string; wording: string; due: number };
+const pendingReplies = new Map<string, PendingReply[]>();
+
 function SampleConversation({ storageKey, children }: { storageKey: string; children: ReactNode }) {
-  const { clientQuestions, setClientQuestions, clientWorkspace, setClientWorkspace } = useProject();
-  const responsesVisible = clientWorkspace.answersSubmitted || clientQuestions.some(question => question.response.trim());
-  const [questionsAsked, setQuestionsAsked] = useState(() => {
-    try { return responsesVisible || sessionStorage.getItem(`${storageKey}:questions-asked`) === "true"; }
-    catch { return responsesVisible; }
+  const { clientQuestions, setClientQuestions } = useProject();
+  const [pending, setPending] = useState<PendingReply[]>(() => {
+    try { return pendingReplies.get(storageKey) ?? JSON.parse(sessionStorage.getItem(`${storageKey}:pending`) || "[]"); }
+    catch { return pendingReplies.get(storageKey) ?? []; }
   });
-  function askQuestions() {
-    setQuestionsAsked(true);
-    try { sessionStorage.setItem(`${storageKey}:questions-asked`, "true"); } catch { /* Keep working in memory. */ }
+  const responsesVisible = clientQuestions.some(question => question.response.trim());
+  const questionsAsked = responsesVisible || pending.length > 0;
+  useEffect(() => {
+    pendingReplies.set(storageKey, pending);
+    try { sessionStorage.setItem(`${storageKey}:pending`, JSON.stringify(pending)); } catch { /* In-memory fallback. */ }
+    if (!pending.length) return;
+    const timer = window.setTimeout(() => {
+      const due = pending.filter(item => item.due <= Date.now());
+      const eligible = clientQuestions.filter(question => due.some(item => item.id === question.id && item.wording === question.wording));
+      const replies = recordSampleResponses(eligible, sampleDemoAnswers, true);
+      setClientQuestions(clientQuestions.map(question => replies.find(reply => reply.id === question.id) ?? question));
+      setPending(pending.filter(item => !due.includes(item)));
+    }, Math.max(0, Math.min(...pending.map(item => item.due)) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [pending, storageKey, clientQuestions, setClientQuestions]);
+  function askQuestions(ids?: string[]) {
+    const sendable = recordSampleResponses(clientQuestions, sampleDemoAnswers, true);
+    setPending(current => [...current, ...clientQuestions.filter(question =>
+      (!ids || ids.includes(question.id)) && !question.response.trim() &&
+      !current.some(item => item.id === question.id) &&
+      sendable.some(reply => reply.id === question.id && reply.response.trim())
+    ).map(question => ({ id: question.id, wording: question.wording, due: Date.now() + 3000 }))]);
   }
-  function showResponses() {
-    if (!questionsAsked) return;
-    const updated = recordSampleResponses(clientQuestions, demoClientAnswers, questionsAsked);
-    setClientQuestions(updated);
-    setClientWorkspace({ ...clientWorkspace, answersSubmitted: true });
-    return updated.find(question => question.active && question.response.trim())?.id;
-  }
-  return <SampleConversationContext.Provider value={{ questionsAsked, responsesVisible, askQuestions, showResponses }}>{children}</SampleConversationContext.Provider>;
+  return <SampleConversationContext.Provider value={{ questionsAsked, responsesVisible, pendingIds: pending.map(item => item.id), sendableIds: recordSampleResponses(clientQuestions, sampleDemoAnswers, true).filter((reply, index) => reply.response.trim() && !clientQuestions[index].response.trim()).map(reply => reply.id), askQuestions }}>{children}</SampleConversationContext.Provider>;
 }

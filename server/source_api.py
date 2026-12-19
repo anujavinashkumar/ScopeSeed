@@ -21,7 +21,11 @@ from fastapi.responses import JSONResponse, Response
 from openpyxl import load_workbook
 from pydantic import BaseModel, Field
 from fastapi import UploadFile, File
-from faster_whisper import WhisperModel
+from .phone_numbers import (
+    InvalidIndianPhoneNumber,
+    PhoneNumberDependencyUnavailable,
+    normalize_indian_phone_number,
+)
 
 
 app = FastAPI(title="ScopeSeed Source Extractor")
@@ -48,12 +52,18 @@ async def handle_unexpected_error(request: Request, error: Exception):
 def get_whisper_model():
     global whisper_model
     if whisper_model is None:
+        from faster_whisper import WhisperModel
+
         whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4)
     return whisper_model
 
 
 class SourceRequest(BaseModel):
     url: str
+
+
+class PhoneNumberRequest(BaseModel):
+    mobile_number: str = Field(alias="mobileNumber", min_length=1, max_length=64)
 
 
 class PromptHistoryPdfEntry(BaseModel):
@@ -64,6 +74,20 @@ class PromptHistoryPdfEntry(BaseModel):
 
 class PromptHistoryPdfRequest(BaseModel):
     prompts: list[PromptHistoryPdfEntry]
+
+
+@app.post("/phone/normalize")
+def normalize_phone_number(request: PhoneNumberRequest):
+    try:
+        phone_number = normalize_indian_phone_number(request.mobile_number)
+    except PhoneNumberDependencyUnavailable as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Phone number validation is unavailable because the phonenumbers package is missing.",
+        ) from error
+    except InvalidIndianPhoneNumber as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"phoneNumber": phone_number}
 
 
 def google_drive_id(url: str) -> str | None:

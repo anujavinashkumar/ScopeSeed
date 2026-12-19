@@ -134,10 +134,10 @@
   line-height: 1.35;
 }
 .workspace-main h3 { font-size: var(--font-card); line-height: 1.4; }
-:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 1) { background: #ddf5eb; }
-:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 2) { background: #e5effc; }
-:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 3) { background: #eee9fc; }
-:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n) { background: #fff3d6; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 1) { background: #E7EEE5; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 2) { background: #E2ECEB; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n + 3) { background: #F1EBDD; }
+:root:not([data-theme="dark"]) .professional-counts > div:nth-child(4n) { background: #F2E7D0; }
 .workspace-main [id] {
   scroll-margin-top: 100px;
 }

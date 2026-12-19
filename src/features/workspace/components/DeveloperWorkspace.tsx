@@ -1,9 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, FolderOpen } from "lucide-react";
 
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
+import {
+  DeveloperConnectionError,
+  getDeveloperConnection,
+  type ClientProfile,
+} from "../../../shared/utils/developerConnections";
 import {
   hasCondition,
   implementationReadiness,
@@ -65,6 +70,7 @@ function DeveloperDashboard() {
     clientQuestions,
     changeRequests,
     humanReviewItems,
+    isSample,
   } = useProject();
   const findings = analysisResult?.findings ?? [];
   const pending = clientQuestions.filter(
@@ -109,6 +115,7 @@ function DeveloperDashboard() {
           and accepted changes do not automatically resolve findings.
         </p>
       </section>
+      <DeveloperConnectionStatus isSample={isSample} />
       <section className="developer-panel">
         <h2>Pending decisions</h2>
         <ul>
@@ -158,6 +165,41 @@ function DeveloperDashboard() {
         </section>
       )}
     </>
+  );
+}
+
+function DeveloperConnectionStatus({ isSample }: { isSample: boolean }) {
+  const [client, setClient] = useState<ClientProfile | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (isSample) return;
+    void getDeveloperConnection()
+      .then((connection) => {
+        setClient(connection.client);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        setError(
+          cause instanceof DeveloperConnectionError && cause.status === 401
+            ? "Sign in to view your client connection."
+            : cause instanceof Error
+              ? cause.message
+              : "Could not check the client connection. Please retry.",
+        );
+      });
+  }, [isSample]);
+  return (
+    <section className="developer-panel" aria-label="Client connection status">
+      <h2>Client connection</h2>
+      {isSample ? (
+        <p>Demo only. No real client is connected.</p>
+      ) : client ? (
+        <p>Connected with {client.name}.</p>
+      ) : (
+        <p>No client is connected to this developer account.</p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
   );
 }
 

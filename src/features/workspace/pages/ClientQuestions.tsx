@@ -41,7 +41,7 @@ export function ClientQuestions() {
   const { role, config, can } = useWorkingIdentity();
   const canCreateQuestions = can("createClarificationQuestions");
   const canRecordProjectQuestion = can("recordProjectQuestion");
-  const canAnswerQuestions = can("answerClarificationQuestions") && (!conversation || conversation.responsesVisible);
+  const canAnswerQuestions = can("answerClarificationQuestions");
   const {
     analysisResult,
     isSample,
@@ -262,7 +262,7 @@ export function ClientQuestions() {
           <span className="workspace-eyebrow">
             {isSample ? "Sample project" : "Project questions"}
           </span>
-          <h1>Questions and client responses</h1>
+          {role === "freelancer" ? <h2>Questions and client responses</h2> : <h1>Questions and client responses</h1>}
           <p>Resolve uncertainty before committing to project scope.</p>
           <p className="role-page-guidance">{config.pageGuidance.questions}</p>
         </div>
@@ -298,7 +298,7 @@ export function ClientQuestions() {
       </section>
 
       <div className="questions-toolbar">
-        {canCreateQuestions && <ClientSharing onResponsesShown={id => { setFilter("all"); setSearch(""); if (id) { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`client-response-${id}`)?.focus()); } }} />}
+        {canCreateQuestions && <ClientSharing />}
         {canCreateQuestions || canRecordProjectQuestion ? (
           <button type="button" onClick={openAdd}>
             <Plus size={16} aria-hidden="true" />
@@ -405,6 +405,7 @@ export function ClientQuestions() {
                 type="button"
                 className="question-expand"
                 aria-expanded={expandedId === question.id}
+                aria-controls={expandedId === question.id ? `question-details-${question.id}` : undefined}
                 onClick={() =>
                   setExpandedId(expandedId === question.id ? null : question.id)
                 }
@@ -426,8 +427,12 @@ export function ClientQuestions() {
                 </span>
               </button>
 
+              {conversation && <div className="question-demo-response">
+                {question.response.trim() ? <p><strong>Client response:</strong> {question.response}</p> : conversation.pendingIds.includes(question.id) ? <p role="status">Awaiting response</p> : conversation.sendableIds.includes(question.id) ? <button type="button" className="workspace-secondary-action" onClick={() => conversation.askQuestions([question.id])}>Send Question</button> : <p>No predefined reply. Record this clarification manually.</p>}
+              </div>}
+
               {expandedId === question.id ? (
-                <div className="question-details">
+                <div className="question-details" id={`question-details-${question.id}`}>
                   <div className="question-origin">
                     <span>{question.category}</span>
                     <span>
@@ -462,7 +467,7 @@ export function ClientQuestions() {
 
                   {canAnswerQuestions ? (
                     <label className="question-response">
-                      {conversation ? "Client response (simulated)" : "Client response - recorded manually"}
+                      {conversation ? "Review client response" : "Client response - recorded manually"}
                       <MicTextarea
                         id={`client-response-${question.id}`}
                         value={question.response}
@@ -572,7 +577,7 @@ export function ClientQuestions() {
           ))}
         </details>
       )}
-      {can("editOwnRequest") && (!conversation ? <FreelancerReanalysis /> : conversation.responsesVisible && <p className="freelancer-note">Review the responses in your brief; findings still need human review.</p>)}
+      {can("editOwnRequest") && (!conversation ? <FreelancerReanalysis /> : conversation.responsesVisible && <Link className="workspace-secondary-action" to="/workspace/brief">Refine Project Brief</Link>)}
       <footer className="questions-next">
         <Link
           className="workspace-secondary-action"

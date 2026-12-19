@@ -272,8 +272,8 @@
 .onboarding-primary {
   flex: 1;
   border: 1px solid var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--action);
+  color: var(--on-action);
 }
 .onboarding-primary:hover {
   transform: translateY(-1px);
@@ -294,8 +294,8 @@
   font-size: 0.8rem;
 }
 .workspace-preview {
-  --role-accent: #32b8ae;
-  --role-accent-strong: #124b5c;
+  --role-accent: var(--active-fg);
+  --role-accent-strong: #173746;
   min-width: 0;
   min-height: 530px;
   overflow: hidden;
@@ -350,7 +350,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--role-accent-strong);
-  color: #fff;
+  color: #FCFAF5;
 }
 .preview-greeting div {
   min-width: 0;

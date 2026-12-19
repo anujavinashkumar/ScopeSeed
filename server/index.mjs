@@ -14,6 +14,9 @@ import {
   createAuthUser,
   createAuthSession,
   findAuthSession,
+  getDeveloperConnection,
+  connectClientToDeveloper,
+  disconnectClientFromDeveloper,
   deleteAuthSession,
   createPromptHistoryEntry,
   listPromptHistory,
@@ -21,6 +24,7 @@ import {
   closeAuthStore,
 } from "./auth-store.mjs";
 import { fetchGoogleSource } from "./source-fetch.mjs";
+import { normalizeIndianPhoneNumber } from "./phone-number-service.mjs";
 
 const port = Number(process.env.PORT ?? 3001);
 const maxBodyBytes = 200_000;
@@ -36,11 +40,13 @@ const allowedOrigin =
 const host = process.env.HOST ?? "127.0.0.1";
 const authUsers = new Map();
 const authSessions = new Map();
+const developerConnections = new Map();
 const inMemoryPromptHistory = new Map();
 const demoEmail = "demo@scopeseed.com";
 const clientDemoEmail = "client@scopeseed.com";
+const clientDemoUserId = "client-demo-scopeseed-user";
 const demoPassword = "DemoPass123!";
-const registrationPasswordPattern = /^[A-Za-z0-9@#!]{8,16}$/;
+const registrationPasswordPattern = /^[A-Za-z0-9@#!]{1,25}$/;
 const emailPattern =
   /^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
 const registrationEmailPattern =
@@ -90,6 +96,27 @@ function normalizeRegistrationEmail(value) {
     registrationEmailPattern.test(email)
     ? email
     : null;
+}
+
+function memoryDeveloperConnection(user) {
+  if (user.role === "client") {
+    const developer = developerConnections.get(user.id);
+    return {
+      developer: developer
+        ? { name: developer.name, phoneNumber: developer.phoneNumber }
+        : null,
+      client: null,
+    };
+  }
+  for (const [clientId, developer] of developerConnections) {
+    if (developer.id !== user.id) continue;
+    const client = [...authUsers.values()].find((account) => account.id === clientId);
+    return {
+      developer: null,
+      client: client ? { name: client.name } : null,
+    };
+  }
+  return { developer: null, client: null };
 }
 
 function hashPassword(password, salt = randomBytes(16).toString("base64")) {
@@ -242,7 +269,11 @@ async function handleRequest(request, response) {
     return;
   }
 
-  if (request.url?.startsWith("/api/auth/")) {
+  if (
+    request.url?.startsWith("/api/auth/") ||
+    request.url === "/api/connections" ||
+    request.url?.startsWith("/api/connections/")
+  ) {
     const origin = request.headers.origin;
     if (origin && origin !== allowedOrigin) {
       sendJson(response, 403, { error: "Origin not allowed." });
@@ -280,12 +311,12 @@ async function handleRequest(request, response) {
           400,
         );
       }
-      if (typeof body.password !== "string" || body.password.length < 8) {
-        throw new RequestError("Password must be at least 8 characters.", 400);
+      if (typeof body.password !== "string" || !body.password) {
+        throw new RequestError("Enter your password.", 400);
       }
       if (!registrationPasswordPattern.test(body.password)) {
         throw new RequestError(
-          "Use 8–16 characters with letters, numbers, and only @, #, or !.",
+          "Use 1–25 characters with letters, numbers, and only @, #, or !.",
           400,
         );
       }
@@ -309,23 +340,10 @@ async function handleRequest(request, response) {
       )
         ? body.role
         : "general";
-      const isFreelancerRole =
-        role === "freelancer" || role === "developer";
-      if (
-        body.mobileNumber !== undefined &&
-        body.mobileNumber !== null &&
-        typeof body.mobileNumber !== "string"
-      ) {
+      if (typeof body.mobileNumber !== "string") {
         throw new RequestError("Enter a valid 10-digit Indian mobile number.", 400);
       }
-      const mobileNumber =
-        typeof body.mobileNumber === "string" ? body.mobileNumber.trim() : "";
-      if (
-        mobileNumber &&
-        (!isFreelancerRole || !/^[6-9]\d{9}$/.test(mobileNumber))
-      ) {
-        throw new RequestError("Enter a valid 10-digit Indian mobile number.", 400);
-      }
+      const phoneNumber = await normalizeIndianPhoneNumber(body.mobileNumber);
       const interests = Array.isArray(body.interests)
         ? body.interests
             .filter((interest) => typeof interest === "string")
@@ -339,7 +357,7 @@ async function handleRequest(request, response) {
         name,
         email,
         role,
-        phoneNumber: mobileNumber ? `+91${mobileNumber}` : null,
+        phoneNumber,
         interests,
       };
       if (persistentAuth) {
@@ -458,6 +476,145 @@ async function handleRequest(request, response) {
       `scopeseed_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
     );
     sendJson(response, 200, { loggedOut: true });
+    return;
+  }
+
+  if (
+    request.url === "/api/connections/current" &&
+    request.method === "GET"
+  ) {
+    const user = await authenticatedUser(request);
+    if (!user) {
+      sendJson(response, 401, { error: "Sign in to view developer connections." });
+      return;
+    }
+    if (user.role !== "client" && !["developer", "freelancer"].includes(user.role)) {
+      sendJson(response, 403, { error: "This account cannot view developer connections." });
+      return;
+    }
+    const connection = persistentAuth
+      ? await getDeveloperConnection(user.id, user.role)
+      : memoryDeveloperConnection(user);
+    sendJson(response, 200, {
+      connection,
+      demoAccount: user.id === clientDemoUserId && user.role === "client",
+    });
+    return;
+  }
+
+  if (
+    request.url === "/api/connections/demo-request-complete" &&
+    request.method === "POST"
+  ) {
+    const user = await authenticatedUser(request);
+    if (!user) {
+      sendJson(response, 401, { error: "Sign in to complete a demo request." });
+      return;
+    }
+    if (user.id !== clientDemoUserId || user.role !== "client") {
+      sendJson(response, 403, {
+        error: "Only the signed-in demo client can end a demo request connection.",
+      });
+      return;
+    }
+    const disconnected = persistentAuth
+      ? await disconnectClientFromDeveloper(user.id)
+      : developerConnections.delete(user.id);
+    if (!disconnected) {
+      sendJson(response, 409, {
+        error: "There is no developer connection to end.",
+      });
+      return;
+    }
+    sendJson(response, 200, { disconnected: true });
+    return;
+  }
+
+  if (
+    request.url === "/api/connections" &&
+    request.method === "POST"
+  ) {
+    try {
+      const user = await authenticatedUser(request);
+      if (!user) {
+        sendJson(response, 401, { error: "Sign in as a client to connect with a developer." });
+        return;
+      }
+      if (user.role !== "client") {
+        sendJson(response, 403, { error: "Only client accounts can connect with a developer." });
+        return;
+      }
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      if (typeof body?.mobileNumber !== "string") {
+        throw new RequestError("Enter a valid 10-digit Indian developer mobile number.", 400);
+      }
+      const phoneNumber = await normalizeIndianPhoneNumber(body.mobileNumber);
+
+      let result;
+      if (persistentAuth) {
+        result = await connectClientToDeveloper(user.id, phoneNumber);
+      } else {
+        const developers = [...authUsers.values()].filter(
+          (account) =>
+            ["developer", "freelancer"].includes(account.role) &&
+            account.phoneNumber === phoneNumber,
+        );
+        if (!developers.length) result = { status: "not-found" };
+        else if (developers.length > 1) result = { status: "ambiguous" };
+        else {
+          const developer = developers[0];
+          const assignedElsewhere = [...developerConnections.entries()].some(
+            ([clientId, assignedDeveloper]) =>
+              assignedDeveloper.id === developer.id && clientId !== user.id,
+          );
+          if (assignedElsewhere) result = { status: "busy" };
+          else {
+            developerConnections.set(user.id, developer);
+            result = {
+              status: "connected",
+              developer: {
+                name: developer.name,
+                phoneNumber: developer.phoneNumber,
+              },
+            };
+          }
+        }
+      }
+
+      if (result.status === "not-found") {
+        sendJson(response, 404, {
+          error: "No developer account was found with that mobile number. Check the number and try again.",
+        });
+        return;
+      }
+      if (result.status === "ambiguous") {
+        sendJson(response, 409, {
+          error: "More than one developer account uses that mobile number. Ask the developer for a unique number.",
+        });
+        return;
+      }
+      if (result.status === "busy") {
+        sendJson(response, 409, {
+          error: "This developer is busy with another client. Please try a different developer.",
+        });
+        return;
+      }
+      if (result.status !== "connected") {
+        sendJson(response, 404, { error: "The client account could not be found." });
+        return;
+      }
+      sendJson(response, 200, {
+        connection: { developer: result.developer, client: null },
+        demoAccount: user.id === clientDemoUserId,
+      });
+    } catch (error) {
+      handleErrorMiddleware(error, request, response, {
+        message: "The developer connection could not be completed.",
+      });
+    }
     return;
   }
 
@@ -693,7 +850,7 @@ initializeAuthStore()
       password: demoPasswordRecord,
     };
     const clientDemoUser = {
-      id: "client-demo-scopeseed-user",
+      id: clientDemoUserId,
       name: "ScopeSeed Client Demo",
       email: clientDemoEmail,
       role: "client",

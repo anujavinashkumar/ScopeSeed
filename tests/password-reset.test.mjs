@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { startPhoneNumberApiMock } from "./helpers/phone-number-api-mock.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -74,6 +75,7 @@ test("password reset emails one-time links and invalidates existing sessions", a
     throw new Error("Could not start the email provider mock.");
 
   const port = await availablePort();
+  const phoneApi = await startPhoneNumberApiMock();
   const apiOrigin = "http://127.0.0.1:5174";
   const child = startApi(port, {
     NODE_ENV: "test",
@@ -82,6 +84,7 @@ test("password reset emails one-time links and invalidates existing sessions", a
     RESEND_API_KEY: "test-api-key",
     AUTH_EMAIL_FROM: "ScopeSeed <test@example.test>",
     RESEND_API_URL: `http://127.0.0.1:${mailerAddress.port}/emails`,
+    PYTHON_SOURCE_API_URL: phoneApi.url,
   });
 
   try {
@@ -96,6 +99,7 @@ test("password reset emails one-time links and invalidates existing sessions", a
         password: "CorrectHorse1!",
         name: "Recovery User",
         role: "client",
+        mobileNumber: "9876543214",
       }),
     });
     assert.equal(registration.status, 200);
@@ -185,6 +189,7 @@ test("password reset emails one-time links and invalidates existing sessions", a
     assert.equal(reusedToken.status, 400);
   } finally {
     await stopChild(child);
+    await phoneApi.close();
     await new Promise((resolve, reject) =>
       mailer.close((error) => (error ? reject(error) : resolve())),
     );
