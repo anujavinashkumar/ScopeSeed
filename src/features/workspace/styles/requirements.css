@@ -482,9 +482,9 @@
 }
 .evidence-sheet footer button:last-child,
 .source-sheet footer button:last-child {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
 }
 .source-sheet textarea {
   width: calc(100% - 36px);
@@ -614,3 +614,58 @@
 .requirement-evidence-trigger[aria-pressed="true"] { text-decoration:underline; text-underline-offset:3px; }
 .requirement-evidence-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
 @media (max-width:900px) { .requirements-split { grid-template-columns:minmax(0, 1fr); } .requirements-source { position:static; } }
+
+/* Analysis status text only; preserve all existing surfaces and interaction states. */
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review {
+  --analysis-status-confirmed: var(--confirmed-fg);
+  --analysis-status-unclear: var(--unclear-fg);
+  --analysis-status-missing: var(--missing-fg);
+  --analysis-status-conditional: var(--user-added-fg);
+  --analysis-status-excluded: var(--out-of-scope-fg);
+  --analysis-status-unreviewed: var(--user-added-fg);
+}
+:root[data-theme="dark"] :is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review {
+  --analysis-status-confirmed: var(--confirmed-fg);
+  --analysis-status-unclear: var(--unclear-fg);
+  --analysis-status-missing: var(--missing-fg);
+  --analysis-status-conditional: var(--user-added-fg);
+  --analysis-status-excluded: var(--out-of-scope-fg);
+  --analysis-status-unreviewed: var(--user-added-fg);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review :is(
+  .requirement-classification[data-status="confirmed"],
+  .requirement-summary .summary-confirmed:not(:disabled) > :is(span, strong),
+  .evidence-status.confirmed
+) {
+  color: var(--analysis-status-confirmed);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review :is(
+  .requirement-classification[data-status="unclear"],
+  .requirement-summary .summary-unclear:not(:disabled) > :is(span, strong),
+  .evidence-status.unclear
+) {
+  color: var(--analysis-status-unclear);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review :is(
+  .requirement-classification[data-status="missing"],
+  .requirement-summary .summary-missing:not(:disabled) > :is(span, strong),
+  .evidence-status.missing
+) {
+  color: var(--analysis-status-missing);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review :is(
+  .requirement-classification[data-status="conditional"]
+) {
+  color: var(--analysis-status-conditional);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review :is(
+  .requirement-classification[data-status="excluded"]
+) {
+  color: var(--analysis-status-excluded);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review .requirement-review-state[data-status="reviewed"] {
+  color: var(--analysis-status-confirmed);
+}
+:is(.workspace-role-freelancer, .workspace-role-developer) .requirement-review .requirement-review-state[data-status="unreviewed"] {
+  color: var(--analysis-status-unreviewed);
+}

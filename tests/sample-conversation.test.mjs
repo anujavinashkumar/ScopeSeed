@@ -34,3 +34,12 @@ test("simulated replies preserve edits, manual responses, inactive and unmatched
   ];
   assert.deepEqual(recordSampleResponses(questions, answers, true), questions);
 });
+
+
+test("multiple demo replies are idempotent and preserve reviewed answers", () => {
+  const second = { ...question, id: "products-question", findingId: "products" };
+  const replies = recordSampleResponses([question, second], { ...answers, products: "100 products." }, true);
+  assert.equal(replies.filter(item => item.response).length, 2);
+  const reviewed = replies.map(item => ({ ...item, resolution: "resolved" }));
+  assert.deepEqual(recordSampleResponses(reviewed, answers, true), reviewed);
+});

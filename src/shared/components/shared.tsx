@@ -19,11 +19,11 @@ export function StatusLabel({ status }: { status: Status }) {
     </span>
   );
 }
-export function Actions() {
+export function Actions({ label = "Is My Brief Perfect ?" }: { label?: string }) {
   return (
     <div className="actions">
       <Link className="button secondary demo-cta-button" to="/demo">
-        <Play size={16} aria-hidden="true" /> Is My Brief Perfect ?
+        <Play size={16} aria-hidden="true" /> {label}
       </Link>
     </div>
   );

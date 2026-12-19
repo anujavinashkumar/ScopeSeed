@@ -257,8 +257,8 @@
   gap: 8px;
   border: 1px solid var(--primary);
   border-radius: 7px;
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--action);
+  color: var(--on-action);
   padding: 8px 12px;
   font-weight: 800;
 }

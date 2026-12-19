@@ -5,6 +5,7 @@ export function resolvePythonExecutable(
   root,
   {
     pythonExecutable = process.env.PYTHON_EXECUTABLE,
+    virtualEnvironment = process.env.VIRTUAL_ENV,
     platform = process.platform,
   } = {},
 ) {
@@ -17,13 +18,19 @@ export function resolvePythonExecutable(
     return pythonExecutable;
   }
 
-  const virtualEnvironmentPython = join(
-    root,
-    ".venv",
-    platform === "win32" ? "Scripts" : "bin",
-    platform === "win32" ? "python.exe" : "python",
-  );
-  if (existsSync(virtualEnvironmentPython)) return virtualEnvironmentPython;
+  for (const environment of [
+    virtualEnvironment,
+    join(root, ".venv-local"),
+    join(root, ".venv"),
+  ]) {
+    if (!environment) continue;
+    const virtualEnvironmentPython = join(
+      environment,
+      platform === "win32" ? "Scripts" : "bin",
+      platform === "win32" ? "python.exe" : "python",
+    );
+    if (existsSync(virtualEnvironmentPython)) return virtualEnvironmentPython;
+  }
 
   return platform === "win32" ? "python" : "python3";
 }

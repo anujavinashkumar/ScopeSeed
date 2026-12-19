@@ -55,7 +55,7 @@
   background: linear-gradient(
     90deg,
     var(--primary),
-    color-mix(in srgb, var(--primary) 72%, #54c9a5)
+    color-mix(in srgb, var(--primary) 72%, var(--primary))
   );
 }
 .prompt-scoreboard progress::-moz-progress-bar {

@@ -132,7 +132,7 @@ const pendingBriefEdits = new WeakMap<
 >();
 
 export function ProjectBrief({ embedded = false }: { embedded?: boolean }) {
-  const { config, can } = useWorkingIdentity();
+  const { role, config, can } = useWorkingIdentity();
   const canEditBrief = can("editProfessionalBrief");
   const {
     analysisResult,
@@ -374,7 +374,7 @@ export function ProjectBrief({ embedded = false }: { embedded?: boolean }) {
               ? "AI analysis"
               : "Predefined demonstration"}
           </span>
-          <h1>Project Brief</h1>
+          {role === "freelancer" ? <h2>Project Brief</h2> : <h1>Project Brief</h1>}
           <p>Refine your project brief using reviewed requirements.</p>
           <p className="role-page-guidance">{config.pageGuidance.brief}</p>
         </div>
@@ -488,14 +488,15 @@ export function ProjectBrief({ embedded = false }: { embedded?: boolean }) {
           </div>
 
           {briefDraft.sections.map((section) => (
-            <section
+            <details
               className={`brief-section${activeSection === section.id ? " active" : ""}`}
               id={`brief-${section.id}`}
               key={section.id}
+              open={activeSection === section.id || editingSection === section.id}
             >
+              <summary>{section.title}</summary>
               <header>
                 <div>
-                  <h3>{section.title}</h3>
                   <span className={`origin origin-${section.origin}`}>
                     {originLabels[section.origin]}
                   </span>
@@ -571,7 +572,7 @@ export function ProjectBrief({ embedded = false }: { embedded?: boolean }) {
                   View Source
                 </button>
               ) : null}
-            </section>
+            </details>
           ))}
         </article>
 

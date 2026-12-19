@@ -1,8 +1,10 @@
+import { boardQuestions } from "../utils/analysisBoardQuestions";
+import { AnalysisBoard } from "../components/AnalysisBoard";
 import { hasCondition } from "../utils/developerWorkspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Clipboard, Filter, Search, Undo2, X } from "lucide-react";
+import { ChevronDown, ArrowLeft, ArrowRight, Check, Clipboard, Filter, Search, Undo2, X } from "lucide-react";
 
 
 
@@ -32,7 +34,7 @@ type ClassificationFilter =
 const classificationLabels: Record<Status, string> = {
   confirmed: "Confirmed",
   unclear: "Unclear",
-  missing: "Missing Requirements",
+  missing: "Missing",
 };
 
 function evidenceLabel(evidence: EvidenceVerification) {
@@ -93,7 +95,7 @@ export function RequirementReview() {
   const { state } = useLocation();
   const comparison = state?.reanalysisComparison as { request: string; before: Record<Status, number>; after: Record<Status, number> } | undefined;
   const [searchParams, setSearchParams] = useSearchParams();
-  const { role, config } = useWorkingIdentity();
+  const { role } = useWorkingIdentity();
   const {
     analysisResult,
     clarificationAnswers,
@@ -120,7 +122,6 @@ export function RequirementReview() {
     role === "developer" ? searchParams.get("finding") : null,
   );
   const [clipboardStatus, setClipboardStatus] = useState("");
-  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
   const evidenceDialog = useRef<HTMLDialogElement>(null);
   const sourceDialog = useRef<HTMLDialogElement>(null);
@@ -129,8 +130,6 @@ export function RequirementReview() {
 
   const selectedFinding =
     result.findings.find((finding) => finding.id === selectedId) ?? null;
-  const focusedFinding = result.findings.find((finding) => finding.id === focusedId) ?? null;
-  const answerEvidence = Boolean(focusedFinding?.evidenceSource || focusedFinding?.evidence?.[0]?.source === "answer");
 
   useEffect(() => {
     if (selectedFinding) evidenceDialog.current?.showModal();
@@ -144,7 +143,7 @@ export function RequirementReview() {
     confirmed: result.findings.filter(
       (finding) =>
         finding.status === "confirmed" &&
-        (role !== "developer" ||
+        (!["developer", "freelancer"].includes(role) ||
           (!finding.exclusion && !hasCondition(finding, sourceAnalysis))),
     ).length,
     unclear: result.findings.filter((finding) => finding.status === "unclear")
@@ -162,7 +161,7 @@ export function RequirementReview() {
         hasCondition(finding, sourceAnalysis)) ||
       (filter === "confirmed" &&
         finding.status === "confirmed" &&
-        (role !== "developer" ||
+        (!["developer", "freelancer"].includes(role) ||
           (!finding.exclusion && !hasCondition(finding, sourceAnalysis)))) ||
       (filter === "unclear" && finding.status === "unclear") ||
       (filter === "missing" && finding.status === "missing") ||
@@ -177,6 +176,7 @@ export function RequirementReview() {
       finding.explanation,
       finding.quote ?? "",
       finding.question,
+      ...(role === "freelancer" ? boardQuestions(finding, clientQuestions, sourceAnalysis).map(q => q.wording) : []),
     ]
       .join(" ")
       .toLowerCase();
@@ -246,54 +246,13 @@ export function RequirementReview() {
         </section>
       )}
 
-      <header className="requirements-heading">
-        <div>
-          <span className="workspace-eyebrow">Evidence lens</span>
-          <h1>{result.title}</h1>
-          <p>{result.summary}</p>
-          <p>
-            {role === "general"
-              ? "Review your requirements against their original wording before preparing your brief."
-              : "Review your client's requirements and verify the original wording before preparing your project brief."}
-          </p>
-          <p className="role-page-guidance">
-            {config.pageGuidance.requirements}
-          </p>
-        </div>
-        <div className="heading-actions">
-          <button
-            ref={sourceTrigger}
-            type="button"
-            onClick={() => setSourceOpen(true)}
-          >
-            View Original Request
-          </button>
-          <Link to="/workspace/analyze">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Back to Request
-          </Link>
-        </div>
-      </header>
-
-      <div className="demo-result-note" role="note">
-        <AlertCircle size={17} aria-hidden="true" />
-        <p>
-          <strong>
-            {analysisResult?.id === "analysis"
-              ? "AI analysis."
-              : "Predefined demonstration."}
-          </strong>{" "}
-          {analysisResult?.id === "analysis"
-            ? "Review findings against the original request and clarification answers."
-            : "This review uses bundled example findings."}
-        </p>
-      </div>
-
       {analysisResult.qualityScore ? (
-        <PromptScoreboard score={analysisResult.qualityScore} />
+        <details className="analysis-quality"><summary>Request quality</summary>
+          <PromptScoreboard score={analysisResult.qualityScore} />
+        </details>
       ) : null}
 
-      <section className="requirement-summary" aria-label="Requirement summary">
+      {role !== "freelancer" && <section className="requirement-summary" aria-label="Requirement summary">
         <button
           type="button"
           className={filter === "all" ? "active" : ""}
@@ -315,64 +274,39 @@ export function RequirementReview() {
             <strong>{counts[status]}</strong>
           </button>
         ))}
-      </section>
+      </section>}
 
-      {(["freelancer", "agency", "developer"].includes(role)) && (
-        <div
-          className="developer-steps"
-          role="group"
-          aria-label="Additional requirement filters"
-        >
-          <button
-            className="workspace-secondary-action"
-            aria-pressed={filter === "excluded"}
-            onClick={() => setFilter("excluded")}
-          >
-            Excluded requirements
-          </button>
-          <button
-            className="workspace-secondary-action"
-            aria-pressed={filter === "conditional"}
-            onClick={() => setFilter("conditional")}
-          >
-            Conditional wording
-          </button>
-          <p>
-            Conditional wording and exclusions are kept outside the
-            confirmed-scope filter. Recorded answers still require review.
-          </p>
-        </div>
-      )}
+      <div className={role === "freelancer" ? "analysis-board-toolbar" : undefined} style={role === "freelancer" ? undefined : { display: "contents" }}>
       <div className="requirement-tools">
         <label className="requirement-search">
           <Search size={17} aria-hidden="true" />
           <span className="sr-only">Search requirements</span>
-          <input
-            type="search"
-            value={search}
-            placeholder="Search requirements"
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <input type="search" value={search} placeholder="Search requirements" onChange={(event) => setSearch(event.target.value)} />
         </label>
-        <label className="review-filter">
-          <Filter size={16} aria-hidden="true" />
-          <span className="sr-only">Filter review state</span>
-          <select
-            value={reviewFilter}
-            onChange={(event) =>
-              setReviewFilter(
-                event.target.value as "all" | "reviewed" | "not-reviewed",
-              )
-            }
-          >
-            <option value="all">All review states</option>
-            <option value="reviewed">Reviewed</option>
-            <option value="not-reviewed">Not reviewed</option>
-          </select>
-        </label>
-        <button className="clear-filters" type="button" onClick={clearFilters}>
-          Clear Filters
-        </button>
+        <details className="requirement-filter-menu" onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+          <summary><Filter size={16} aria-hidden="true" /> Filters{filter === "excluded" || filter === "conditional" || reviewFilter !== "all" ? " ? Active" : ""}</summary>
+          <div className="requirement-filter-options">
+            <label>Requirement type
+              <select aria-label="Requirement type" value={filter} onChange={(event) => setFilter(event.target.value as ClassificationFilter)}>
+                <option value="all">All requirements</option>
+                <option value="confirmed">Confirmed</option><option value="unclear">Unclear</option><option value="missing">Missing</option>
+                <option value="excluded">Excluded requirements</option><option value="conditional">Conditional requirements</option>
+              </select>
+            </label>
+            <label>Review status
+              <select value={reviewFilter} onChange={(event) => setReviewFilter(event.target.value as typeof reviewFilter)}>
+                <option value="all">All review states</option><option value="reviewed">Reviewed</option><option value="not-reviewed">Unreviewed</option>
+              </select>
+            </label>
+            <button className="clear-filters" type="button" onClick={clearFilters}>Reset filters</button>
+          </div>
+        </details>
+        <button className="workspace-secondary-action" ref={sourceTrigger} type="button" onClick={() => setSourceOpen(true)}>View Original Request</button>
       </div>
 
       <div className="review-progress" aria-label="Review progress">
@@ -383,101 +317,40 @@ export function RequirementReview() {
         <strong>{reviewProgress}%</strong>
       </div>
 
-      <div className="requirements-split">
-      <aside className="requirements-source" aria-label="Original request and selected evidence">
-        <h2>Original client request</h2>
-        {focusedFinding && !answerEvidence ? <HighlightedRequest request={result.request} finding={focusedFinding} /> : <p className="source-text">{result.request}</p>}
-        <p role="status">{answerEvidence ? "Answer evidence is available in View Details; it is not attributed to the original request." : focusedFinding ? evidenceLabel(verifyEvidence(result.request, focusedFinding)) : "Select a finding to highlight its exact source wording."}</p>
-        <button type="button" className="workspace-secondary-action" onClick={copyOriginalRequest}>Copy Original Request</button>
-        <p role="status">{clipboardStatus}</p>
-      </aside>
-      <section className="requirement-list" aria-label="Requirement findings">
-        {visibleFindings.length === 0 ? (
-          <div className="requirement-empty">
-            <h2>
-              {result.findings.length
-                ? "No requirements match your current filters."
-                : "No requirements were supplied in this analysis."}
-            </h2>
-            <button type="button" onClick={clearFilters}>
-              Clear Filters
-            </button>
-          </div>
-        ) : (
-          (["confirmed", "unclear", "missing"] as const).map((category) => <section className={`requirement-group group-${category}`} key={category} aria-label={`${classificationLabels[category]} requirements`}>
-          <h2>{classificationLabels[category]} <span>{visibleFindings.filter((finding) => finding.status === category).length}</span></h2>
-          {!visibleFindings.some((finding) => finding.status === category) && <p className="requirement-empty-category">No {classificationLabels[category].toLowerCase()} findings match this view.</p>}
-          {visibleFindings.filter((finding) => finding.status === category).map((finding) => {
-            const evidence = verifyEvidence(result.request, finding);
-            const isReviewed = reviewedFindingIds.has(finding.id);
-            return (
-              <article
-                className={`requirement-row ${finding.status}`}
-                key={finding.id}
-              >
-                <div className="requirement-status">
-                  <span aria-hidden="true">
-                    {finding.status === "confirmed"
-                      ? "✓"
-                      : finding.status === "unclear"
-                        ? "?"
-                        : "−"}
-                  </span>
-                </div>
-                <div className="requirement-main">
-                  <div className="requirement-title-line">
-                    <h3><button className="requirement-evidence-trigger" type="button" aria-pressed={focusedId === finding.id} onClick={() => setFocusedId(finding.id)}>{finding.title}</button></h3>
-                    {!finding.exclusion && hasCondition(finding, sourceAnalysis) && <span className="exclusion-label">Conditional</span>}
-                    {finding.exclusion ? (
-                      <span className="exclusion-label">
-                        Explicit exclusion · Out of scope
-                      </span>
-                    ) : null}
-                  </div>
-                  <p>{finding.explanation}</p>
-                  <div className="requirement-meta">
-                    <span>{classificationLabels[finding.status]}</span>
-                    <span>{evidenceLabel(evidence)}</span>
-                    <span>{isReviewed ? "Reviewed" : "Not reviewed"}</span>
-                  </div>
-                </div>
-                <div className="requirement-actions">
-                  <button
-                    type="button"
-                    onClick={() => toggleReviewedFinding(finding.id)}
-                  >
-                    {isReviewed ? (
-                      <>
-                        <Undo2 size={15} aria-hidden="true" />
-                        Undo Review
-                      </>
-                    ) : (
-                      <>
-                        <Check size={15} aria-hidden="true" />
-                        Mark Reviewed
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      selectedTrigger.current =
-                        event.currentTarget as HTMLButtonElement;
-                      setSelectedId(finding.id);
-                      setFocusedId(finding.id);
-                    }}
-                  >
-                    View Details
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-          </section>)
-        )}
-      </section>
       </div>
+      {role === "freelancer" ? <AnalysisBoard findings={visibleFindings} onDetails={(finding, trigger) => { selectedTrigger.current = trigger; setSelectedId(finding.id); }} /> : <section className="requirement-list compact-requirements" aria-label="Requirement findings">
+        <p className="requirements-result-count" role="status">{visibleFindings.length} of {result.findings.length} requirements</p>
+        <div className="requirement-columns" aria-hidden="true"><span>Requirement</span><span>Classification</span><span>Review status</span><span>Expand</span></div>
+        {visibleFindings.length === 0 ? (
+          <div className="requirement-empty"><h2>No requirements match this view.</h2><button type="button" onClick={clearFilters}>Reset filters</button></div>
+        ) : visibleFindings.map((finding) => {
+          const isReviewed = reviewedFindingIds.has(finding.id);
+          const classification = finding.exclusion ? "Excluded" : hasCondition(finding, sourceAnalysis) ? "Conditional" : classificationLabels[finding.status];
+          return <details className={`requirement-item ${finding.status}`} key={finding.id}>
+            <summary className="requirement-row-summary">
+              <span className="requirement-name">{finding.title}</span>
+              <span className="requirement-classification" data-status={classification.toLowerCase()}>{classification}</span>
+              <span className="requirement-review-state" data-status={isReviewed ? "reviewed" : "unreviewed"}>{isReviewed ? "Reviewed" : "Unreviewed"}</span>
+              <ChevronDown size={18} className="requirement-chevron" aria-hidden="true" />
+            </summary>
+            <div className="requirement-expanded">
+              <section><h3>Explanation</h3><p>{finding.explanation}</p></section>
+              {finding.exclusion && <p>Explicit exclusion ? Out of scope</p>}
+              {!finding.exclusion && hasCondition(finding, sourceAnalysis) && <p>Conditional requirement ? Not a confirmed deliverable</p>}
+              <section><h3>{finding.evidenceSource ? "Clarification answer evidence" : "Original source evidence"}</h3>
+                <p className="evidence-verification">{evidenceLabel(verifyEvidence(result.request, finding))}</p>
+                <HighlightedRequest request={result.request} finding={finding} />
+              </section>
+              {finding.question && <section><h3>Clarification question</h3><p>{finding.question}</p></section>}
+              {clientQuestions.filter(q => q.active && q.findingId === finding.id).map(q => <section key={q.id}><h3>Related clarification</h3><p>{q.wording}</p>{q.response.trim() && <blockquote>{q.response}</blockquote>}<p>{q.resolution.replaceAll("-", " ")}</p></section>)}
+              <div className="requirement-actions">
+                <button type="button" onClick={() => toggleReviewedFinding(finding.id)}>{isReviewed ? <Undo2 size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}{isReviewed ? "Undo Review" : "Mark Reviewed"}</button>
+                <button type="button" onClick={(event) => { selectedTrigger.current = event.currentTarget; setSelectedId(finding.id); }}>View Details<ArrowRight size={15} aria-hidden="true" /></button>
+              </div>
+            </div>
+          </details>;
+        })}
+      </section>}
 
       <footer className="requirements-next">
         <Link className="workspace-secondary-action" to="/workspace/analyze">

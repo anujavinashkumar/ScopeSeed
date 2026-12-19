@@ -4,7 +4,9 @@ import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 import { useProject } from "../../../shared/context/ProjectContext";
 import "../styles/change-requests.css";
 
-export function ChangeRequests() {
+import { ReportNavigation } from "../components/ReportNavigation";
+
+export function ChangeRequests({ embedded = false }: { embedded?: boolean }) {
   const { role, can } = useWorkingIdentity();
   const { changeRequests, addChangeRequest, updateChangeRequestStatus } =
     useProject();
@@ -34,6 +36,7 @@ export function ChangeRequests() {
 
   return (
     <div className="change-requests-page">
+      {!embedded && role === "freelancer" && <ReportNavigation />}
       <header className="change-requests-heading">
         <span className="workspace-eyebrow">Session workspace</span>
         <h1>

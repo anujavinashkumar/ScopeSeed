@@ -6,6 +6,8 @@ import { useProject } from "../../../shared/context/ProjectContext";
 import { RoutePending } from "../../../shared/components/RoutePending";
 import "../styles/brief-workflow.css";
 
+const ChangeRequests = lazy(() => import("./ChangeRequests").then(m => ({ default: m.ChangeRequests })));
+
 const Deliverables = lazy(() =>
   import("./Deliverables").then((m) => ({ default: m.Deliverables })),
 );
@@ -58,6 +60,7 @@ export function ProjectBriefWorkflow() {
       <BriefTool id="deliverables" title="Deliverables">
         <Deliverables embedded />
       </BriefTool>
+      <BriefTool id="changes" title="Change requests"><ChangeRequests embedded /></BriefTool>
       <BriefTool id="review" title="Human review and copy">
         <ReviewAndCopy embedded />
       </BriefTool>

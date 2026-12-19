@@ -410,9 +410,9 @@
 .deliverable-add-dialog button:last-child,
 .deliverable-edit-dialog button:last-child,
 .deliverable-remove-dialog button:last-child {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
 }
 .deliverable-form-error {
   color: var(--missing-fg);

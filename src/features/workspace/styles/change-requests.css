@@ -49,8 +49,8 @@
   min-height: 48px;
   border: 1px solid var(--primary);
   border-radius: 7px;
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 800;
 }
 .change-request-form [role="alert"],

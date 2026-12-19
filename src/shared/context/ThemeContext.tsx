@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       document.documentElement.dataset.theme = theme;
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", theme === "dark" ? "#071B29" : "#F7FAFC");
+        ?.setAttribute("content", theme === "dark" ? "#101B24" : "#F6F4EF");
     };
     apply();
     try {

@@ -38,7 +38,7 @@
 .professional-response { padding-block:16px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .professional-response p { white-space:pre-wrap; }
 .client-connect-dialog { width:min(540px,calc(100% - 24px)); max-height:calc(100dvh - 32px); overflow:auto; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:16px; }
-.client-connect-dialog::backdrop { background:rgb(0 0 0 / .45); }
+.client-connect-dialog::backdrop { background:rgb(16 27 36 / .45); }
 .client-connect-dialog > button { min-height:44px; margin-bottom:12px; }
 @media (max-width:767px) {
   .professional-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -74,4 +74,22 @@
   .client-request-changes { margin-left: 102px; }
   .client-request-detail .requirements-heading { flex-direction: column; align-items: stretch; }
   .client-request-detail .requirements-heading .heading-actions { align-items: stretch; }
+}
+
+/* Freelancer refinements use existing theme tokens. */
+.workspace-role-freelancer .workspace-main { min-width: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.workspace-role-freelancer .workspace-main h1 { font-size: clamp(24px, 2.2vw, 28px); line-height: 1.3; }
+.workspace-role-freelancer .workspace-main h2 { font-size: 20px; line-height: 1.4; }
+.workspace-role-freelancer .workspace-main :is(input, textarea, select) { max-width: 100%; min-width: 0; }
+.workspace-role-freelancer .workspace-main :is(button, a) { overflow-wrap: anywhere; }
+.workspace-role-freelancer .workspace-main :is(button, input, select) { min-height: 44px; }
+.workspace-role-freelancer :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.workspace-role-freelancer .question-demo-response { padding: 12px 16px; }
+.workspace-role-freelancer .question-demo-response p { margin: 0; white-space: pre-wrap; }
+.workspace-role-freelancer .client-request-information { flex-basis: 200px; }
+@media (max-width: 600px) {
+  .workspace-role-freelancer .client-request-changes { margin-left: 0; }
+  .workspace-role-freelancer .workspace-sections { display: flex; flex-wrap: wrap; gap: 8px; }
+  .workspace-role-freelancer .questions-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .workspace-role-freelancer .questions-tools > * { flex: 1 1 160px; min-width: 0; }
 }
