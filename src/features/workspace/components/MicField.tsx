@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef } from "react";
-import { Mic } from "lucide-react";
+import Mic from "lucide-react/icons/mic";
 import "../styles/mic-field.css";
 
 function MicDecoration() {

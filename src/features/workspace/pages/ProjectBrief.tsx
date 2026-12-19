@@ -1,14 +1,12 @@
 import { MicInput, MicTextarea } from "../components/MicField";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import {
-  AlertCircle,
-  ArrowLeft,
-  ArrowRight,
-  Clipboard,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
+import AlertCircle from "lucide-react/icons/alert-circle";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Clipboard from "lucide-react/icons/clipboard";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import X from "lucide-react/icons/x";
 import {
   projectExamples,
   type Finding,
@@ -367,6 +365,7 @@ export function ProjectBrief() {
 
   return (
     <div className="project-brief">
+      <ReportNavigation />
       <ol className="brief-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li

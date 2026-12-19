@@ -1,26 +1,48 @@
+import logging
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import gdown
+from fpdf import FPDF
+from fpdf.errors import FPDFUnicodeEncodingException
 import pymupdf
 import trafilatura
 import requests
 from bs4 import BeautifulSoup
 from docx import Document
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from openpyxl import load_workbook
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import UploadFile, File
 from faster_whisper import WhisperModel
 
 
 app = FastAPI(title="ScopeSeed Source Extractor")
+logger = logging.getLogger(__name__)
 max_source_chars = 50_000
 max_download_bytes = 10 * 1024 * 1024
 whisper_model = None
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, error: Exception):
+    logger.error(
+        "Unhandled source API error: %s %s",
+        request.method,
+        request.url.path,
+        exc_info=(type(error), error, error.__traceback__),
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"error": "An unexpected source API error occurred."},
+    )
 
 
 def get_whisper_model():
@@ -32,6 +54,16 @@ def get_whisper_model():
 
 class SourceRequest(BaseModel):
     url: str
+
+
+class PromptHistoryPdfEntry(BaseModel):
+    prompt: str = Field(min_length=1, max_length=max_source_chars)
+    output: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class PromptHistoryPdfRequest(BaseModel):
+    prompts: list[PromptHistoryPdfEntry]
 
 
 def google_drive_id(url: str) -> str | None:
@@ -142,6 +174,194 @@ def extract_downloaded_file(path: Path) -> str:
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.post("/prompt-history/pdf")
+def prompt_history_pdf(request: PromptHistoryPdfRequest):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_auto_page_break(auto=True, margin=15)
+
+    font_paths = (
+        Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path(r"C:\Windows\Fonts\Nirmala.ttf"),
+        Path(r"C:\Windows\Fonts\Mangal.ttf"),
+    )
+    font_path = next((path for path in font_paths if path.is_file()), None)
+    font_family = "Helvetica"
+    if font_path:
+        pdf.add_font("ScopeSeed", fname=str(font_path))
+        font_family = "ScopeSeed"
+
+    def write_text(text: str, size: int = 10, style: str = ""):
+        pdf.set_font(
+            font_family,
+            style=style if font_family == "Helvetica" else "",
+            size=size,
+        )
+        pdf.multi_cell(
+            0,
+            7,
+            text,
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
+
+    try:
+        write_text("My Prompt History", 16, "B")
+        pdf.ln(3)
+
+        if not request.prompts:
+            write_text("No prompts saved yet.", 11)
+
+        for index, entry in enumerate(request.prompts, start=1):
+            created_at = entry.created_at
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+            local_time = created_at.astimezone(ZoneInfo("Asia/Kolkata"))
+
+            write_text(
+                f"{index}. {local_time.strftime('%d %b %Y, %I:%M %p IST')}",
+                11,
+                "B",
+            )
+            write_text("Your prompt", 10, "B")
+            write_text(entry.prompt)
+            if entry.output:
+                output = entry.output
+                goal = output.get("goal")
+                write_text("Analysis and explanation", 12, "B")
+                if isinstance(goal, str) and goal.strip():
+                    write_text(f"Goal: {goal.strip()}")
+
+                readiness = output.get("readiness")
+                if isinstance(readiness, str) and readiness.strip():
+                    write_text(
+                        f"Readiness: {readiness.replace('_', ' ').title()}"
+                    )
+
+                prompt_score = output.get("prompt_score")
+                if isinstance(prompt_score, dict):
+                    score_values = [
+                        f"{label}: {prompt_score[key]}"
+                        for label, key in (
+                            ("Clarity", "clarity"),
+                            ("Completeness", "completeness"),
+                            ("Specificity", "specificity"),
+                        )
+                        if isinstance(prompt_score.get(key), (int, float))
+                    ]
+                    if score_values:
+                        write_text("Prompt score - " + ", ".join(score_values))
+                    feedback = prompt_score.get("feedback")
+                    if isinstance(feedback, str) and feedback.strip():
+                        write_text(f"Overall explanation: {feedback.strip()}")
+
+                finding_groups = (
+                    ("Confirmed requirements", "confirmed"),
+                    ("Needs clarification", "unclear"),
+                    ("Missing information", "missing"),
+                )
+                example_finding = None
+                for label, key in finding_groups:
+                    findings = output.get(key)
+                    if not isinstance(findings, list) or not findings:
+                        continue
+                    write_text(label, 11, "B")
+                    for finding in findings:
+                        if not isinstance(finding, dict):
+                            continue
+                        title = finding.get("title")
+                        detail = finding.get("detail")
+                        if isinstance(title, str) and title.strip():
+                            write_text(title.strip(), 10, "B")
+                        if isinstance(detail, str) and detail.strip():
+                            write_text(detail.strip())
+                        if example_finding is None and (title or detail):
+                            example_finding = (title, detail)
+
+                output_sections = (
+                    ("Conditional requirements", "conditionals", "condition", ("trigger", "impact")),
+                    ("Conflicts", "conflicts", "topic", ("explanation",)),
+                    ("Scope exclusions", "exclusions", "scope", ("evidenceQuote",)),
+                    ("Project brief", "brief", "label", ("value",)),
+                    ("Deliverables", "deliverables", "title", ("detail", "status")),
+                    ("Technical dependencies", "technical_dependencies", "name", ("purpose", "status")),
+                    ("Handoff documentation", "handoff_documentation", "section", ("content",)),
+                    ("Developer defaults", "developer_defaults", "decision", ("default",)),
+                )
+                for label, key, title_key, detail_keys in output_sections:
+                    items = output.get(key)
+                    if not isinstance(items, list) or not items:
+                        continue
+                    write_text(label, 11, "B")
+                    for item in items:
+                        if not isinstance(item, dict):
+                            continue
+                        title = item.get(title_key)
+                        if isinstance(title, str) and title.strip():
+                            write_text(title.strip(), 10, "B")
+                        details = [
+                            f"{detail_key.replace('_', ' ').title()}: {item[detail_key]}"
+                            for detail_key in detail_keys
+                            if isinstance(item.get(detail_key), str)
+                            and item[detail_key].strip()
+                        ]
+                        if details:
+                            write_text("\n".join(details))
+                        if key == "deliverables":
+                            criteria = item.get("acceptance_criteria")
+                            if isinstance(criteria, list):
+                                for criterion in criteria:
+                                    if not isinstance(criterion, dict):
+                                        continue
+                                    check = criterion.get("check")
+                                    if isinstance(check, str) and check.strip():
+                                        status = criterion.get("status")
+                                        status_text = (
+                                            f" ({status})"
+                                            if isinstance(status, str) and status
+                                            else ""
+                                        )
+                                        write_text(
+                                            f"Acceptance check{status_text}: {check.strip()}"
+                                        )
+
+                questions = output.get("questions")
+                if isinstance(questions, list) and questions:
+                    write_text("Clarification questions", 11, "B")
+                    for question in questions:
+                        if isinstance(question, dict):
+                            text = question.get("question")
+                            if isinstance(text, str) and text.strip():
+                                write_text(f"- {text.strip()}")
+
+                write_text("Explanation example", 11, "B")
+                if example_finding:
+                    title, detail = example_finding
+                    example_text = " - ".join(
+                        part.strip()
+                        for part in (title, detail)
+                        if isinstance(part, str) and part.strip()
+                    )
+                    write_text(example_text)
+                elif isinstance(goal, str) and goal.strip():
+                    write_text(f"The analysis identifies the goal as: {goal.strip()}")
+                else:
+                    write_text("No explanatory analysis was saved for this prompt.")
+            else:
+                write_text("No analysis output was saved for this prompt.")
+            pdf.ln(4)
+    except FPDFUnicodeEncodingException as error:
+        raise HTTPException(
+            status_code=422,
+            detail="A prompt contains characters unsupported by the available PDF font.",
+        ) from error
+
+    return Response(
+        content=bytes(pdf.output()),
+        media_type="application/pdf",
+    )
 
 
 @app.post("/voice/transcribe")

@@ -57,7 +57,9 @@ export function workspaceAnalysis(
     summary: analysis.goal,
     request: analysis.original_request,
     findings,
-    qualityScore: analysis.prompt_score,
+    ...(analysis.prompt_score
+      ? { qualityScore: analysis.prompt_score }
+      : {}),
   };
   const sections: BriefDraft["sections"] = [
     {

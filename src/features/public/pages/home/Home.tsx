@@ -362,13 +362,10 @@ export function Home() {
             <li>
               <strong>Explore before you start.</strong> Interactive examples
               use predefined content. Submit your own request for analysis
-              through TokenRouter.
+              through ScopeSeed: a highly efficient model for your upcoming
+              dreams.
             </li>
           </ul>
-          <p className="small-note">
-            Submitting a request sends its text and clarification answers to
-            TokenRouter through the server. Your API key stays on the server.
-          </p>
           <Link to={routes.help.href} className="text-link">
             Help & common questions
           </Link>
@@ -381,9 +378,8 @@ export function Home() {
           <details>
             <summary>Is the example analyzing my request?</summary>
             <p>
-              The interactive demo uses predefined sample content. The separate
-              request-analysis form is unavailable; your text is not sent for
-              AI analysis.
+              Yes, a deep detailed analysis is done using our model. Just
+              submit, sit &amp; satisfy.
             </p>
           </details>
           <details>

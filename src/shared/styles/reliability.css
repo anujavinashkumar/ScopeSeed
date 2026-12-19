@@ -6,6 +6,32 @@
   font-size: 0.875rem;
   line-height: 1.6;
 }
+.global-error-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px max(16px, env(safe-area-inset-right)) 12px
+    max(16px, env(safe-area-inset-left));
+  color: var(--unclear-fg);
+  background: var(--unclear-bg);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.global-error-notice button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.global-error-notice button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
 .frontend-recovery {
   max-width: 680px;
   margin: 48px auto;

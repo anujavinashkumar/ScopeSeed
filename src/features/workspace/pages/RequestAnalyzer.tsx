@@ -10,24 +10,23 @@ import {
   type FormEvent,
 } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  Clipboard,
-  Eraser,
-  FlaskConical,
-  FileText,
-  RotateCcw,
-  Upload,
-  X,
-} from "lucide-react";
+import AlertCircle from "lucide-react/icons/alert-circle";
+import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import Clipboard from "lucide-react/icons/clipboard";
+import Eraser from "lucide-react/icons/eraser";
+import FlaskConical from "lucide-react/icons/flask-conical";
+import FileText from "lucide-react/icons/file-text";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import Upload from "lucide-react/icons/upload";
+import X from "lucide-react/icons/x";
 import {
   projectExamples,
   type ProjectExample,
 } from "../../../shared/data/projectExamples";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
+import { AnalysisLoadingAnimation } from "../../../shared/components/AnalysisLoadingAnimation";
 import type { WorkingIdentity } from "../../../shared/types/preferences";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 import { routes } from "../../../app/routes";
@@ -39,6 +38,7 @@ import { GuestRegistrationDialog } from "../../auth/components/GuestRegistration
 import { extractPdfText } from "../../../shared/utils/extractPdfText";
 import { extractDocxText } from "../../../shared/utils/extractDocxText";
 import { workspaceAnswers } from "../utils/workspaceAnswers";
+import { completeSampleRequest, professionalDraftKey, readProfessionalDraft, saveProfessionalDraft, sampleClientRequest, type ProfessionalRequestHandoff } from "../utils/professionalRequestHandoff";
 import "../styles/analyzer.css";
 
 const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
@@ -93,25 +93,25 @@ function RequestAnalyzerForm() {
   const sampleLocked = Boolean(mode) && !freelancer;
   const transferred = (
     location.state as {
-      professionalRequest?: {
-        originalRequest: string;
-        details: RequestDetails;
-      };
+      professionalRequest?: ProfessionalRequestHandoff;
     } | null
   )?.professionalRequest;
+  const selectedSample = Boolean(freelancer && !mode && transferred?.source === "ananya-sample" && transferred.originalRequest === sampleClientRequest.originalRequest);
   const connected = Boolean(
     freelancer &&
     transferred &&
-    project?.originalRequest === transferred.originalRequest,
+    (selectedSample || project?.originalRequest === transferred.originalRequest),
   );
+  const draftKey = professionalDraftKey(connected ? transferred : undefined);
+  const [savedDraft] = useState(() => freelancer ? readProfessionalDraft(setSharedDraftRequest, draftKey) : undefined);
   const [professionalDraft, setProfessionalDraft] = useState(
-    connected ? transferred!.originalRequest : "",
+    savedDraft?.request ?? (connected ? transferred!.originalRequest : ""),
   );
   const [professionalDetails, setProfessionalDetails] =
     useState<RequestDetails>(
-      connected
+      savedDraft?.details ?? (connected
         ? transferred!.details
-        : { title: "", clientName: "", clientEmail: "", references: [] },
+        : { title: "", clientName: "", clientEmail: "", references: [] }),
     );
   const draftRequest = freelancer ? professionalDraft : sharedDraftRequest;
   const setDraftRequest = freelancer
@@ -123,11 +123,11 @@ function RequestAnalyzerForm() {
   const setRequestDetails = freelancer
     ? setProfessionalDetails
     : setSharedRequestDetails;
-  const [reference, setReference] = useState("");
+  const [reference, setReference] = useState(savedDraft?.reference ?? "");
   const [validation, setValidation] = useState("");
   const [status, setStatus] = useState("");
   const [clipboardStatus, setClipboardStatus] = useState("");
-  const [sourceFileName, setSourceFileName] = useState<string | null>(null);
+  const [sourceFileName, setSourceFileName] = useState<string | null>(savedDraft?.sourceFileName ?? null);
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [examplesOpen, setExamplesOpen] = useState(false);
@@ -136,6 +136,12 @@ function RequestAnalyzerForm() {
   );
   const replaceDialog = useRef<HTMLDialogElement>(null);
   const examplesButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (freelancer) saveProfessionalDraft(setSharedDraftRequest, draftKey, {
+      request: professionalDraft, details: professionalDetails, reference, sourceFileName,
+    });
+  }, [freelancer, setSharedDraftRequest, draftKey, professionalDraft, professionalDetails, reference, sourceFileName]);
 
   useEffect(() => {
     if (pendingExample) replaceDialog.current?.showModal();
@@ -237,6 +243,68 @@ function RequestAnalyzerForm() {
       const detail =
         error instanceof Error ? error.message : "Unknown PDF parsing error.";
       setValidation(`Could not read ${file.name}. ${detail}`);
+    } finally {
+      setIsReadingFile(false);
+      input.value = "";
+    }
+  }
+
+  async function handleAudioChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const fileName = file.name.toLowerCase();
+    const supported =
+      file.type.startsWith("audio/") ||
+      [".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".webm"].some(
+        (extension) => fileName.endsWith(extension),
+      );
+    if (!supported) {
+      setValidation("Choose an MP3, WAV, M4A, OGG, FLAC, AAC, or WebM file.");
+      input.value = "";
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setValidation("Choose an audio file smaller than 25 MB.");
+      input.value = "";
+      return;
+    }
+
+    setValidation("");
+    setStatus("");
+    setClipboardStatus("");
+    setIsReadingFile(true);
+    try {
+      const form = new FormData();
+      form.append("audio", file, file.name);
+      const response = await fetch("/api/source/voice/transcribe", {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(120000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        detail?: string;
+        error?: string;
+      } | null;
+      if (!response.ok)
+        throw new Error(
+          result?.detail || result?.error || "Voice transcription failed.",
+        );
+      if (!result?.text) throw new Error("No speech could be recognized.");
+
+      setDraftRequest(
+        draftRequest.trim()
+          ? `${draftRequest.trim()}\n\n${result.text}`
+          : result.text,
+      );
+      setSourceFileName(file.name);
+      setClipboardStatus(`Voice text extracted from ${file.name}.`);
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : "Voice transcription failed.";
+      setValidation(`Could not transcribe ${file.name}. ${detail}`);
     } finally {
       setIsReadingFile(false);
       input.value = "";
@@ -400,6 +468,14 @@ function RequestAnalyzerForm() {
 
   function analyzeRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (selectedSample) {
+      if (reference.trim() || requestDetails.references.length || !completeSampleRequest(setSharedDraftRequest, draftRequest, requestDetails.title)) {
+        setValidation("Predefined sample analysis is available only for the exact original request without added references. Your edits are kept. Use independent analysis for a live analysis of different input.");
+        return;
+      }
+      navigate("/workspace/projects?request=sample&section=requirements");
+      return;
+    }
     void runAnalysis();
   }
 
@@ -451,7 +527,7 @@ function RequestAnalyzerForm() {
         {freelancer && (
           <p>
             {connected
-              ? `Client request: ${requestDetails.clientName || "Selected client"} · ${requestDetails.title}`
+              ? `${selectedSample ? "Demo Client · " : ""}Client request: ${requestDetails.clientName || "Selected client"} · ${requestDetails.title}`
               : "Independent analysis · no client selected"}
           </p>
         )}
@@ -459,9 +535,10 @@ function RequestAnalyzerForm() {
 
       <div className="analyzer-layout">
         <form
-          className="request-composer"
+          className={`request-composer${isSubmitting ? " analysis-loading-container" : ""}`}
           onSubmit={analyzeRequest}
           noValidate
+          aria-label={isSubmitting ? "Analyzing your request" : undefined}
           aria-busy={isReadingFile || isSubmitting}
         >
           {freelancer && (
@@ -524,7 +601,7 @@ function RequestAnalyzerForm() {
           />
           {sourceFileName ? (
             <p className="request-file-name">
-              Loaded document: {sourceFileName}
+              Loaded file: {sourceFileName}
             </p>
           ) : null}
 
@@ -556,6 +633,22 @@ function RequestAnalyzerForm() {
               >
                 <Upload size={16} aria-hidden="true" />
                 {enhanced ? "Upload PDF or DOCX" : "Upload PDF"}
+              </label>
+              <input
+                id="request-audio-upload"
+                className="analyzer-file-input"
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm"
+                onChange={handleAudioChange}
+                disabled={isReadingFile || isSubmitting || sampleLocked}
+                aria-label="Upload an audio file"
+              />
+              <label
+                className="composer-upload-button"
+                htmlFor="request-audio-upload"
+              >
+                <Upload size={16} aria-hidden="true" />
+                Upload Audio File
               </label>
               <button
                 type="button"
@@ -776,15 +869,11 @@ function RequestAnalyzerForm() {
           </div>
           {isReadingFile ? (
             <p className="clipboard-status" role="status">
-              Extracting document text in your browser…
+              Extracting text from your file…
             </p>
           ) : null}
           {isSubmitting ? (
-            <p className="clipboard-status" role="status">
-              {individual
-                ? "Analyzing your request. Your text stays here if anything goes wrong."
-                : "Detailed Analysis is being done, Your Patience is impressive!"}
-            </p>
+            <AnalysisLoadingAnimation />
           ) : null}
         </form>
 

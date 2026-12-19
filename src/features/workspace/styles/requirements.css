@@ -596,3 +596,21 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Evidence review: scoped to the existing report, not other workspace layouts. */
+.requirements-split { display:grid; grid-template-columns:minmax(260px, 0.85fr) minmax(0, 1.4fr); gap:20px; align-items:start; }
+.requirements-source { position:sticky; top:20px; min-width:0; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.requirements-source h2 { font-size:1rem; margin-bottom:12px; }
+.requirements-source .source-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
+.requirements-source > p[role="status"] { color:var(--muted); font-size:0.8rem; margin-block:12px; }
+.requirement-group { display:grid; gap:8px; min-width:0; }
+.requirement-group > h2 { display:flex; gap:8px; align-items:center; margin-block:8px; font-size:1rem; }
+.requirement-group > h2 span { font-size:0.8rem; border-radius:20px; padding:3px 8px; background:var(--alternative); }
+.requirement-empty-category { color:var(--muted); padding:12px; border:1px dashed var(--border); border-radius:8px; }
+.requirements-split .requirement-row { grid-template-columns:30px minmax(0, 1fr); gap:10px; }
+.requirements-split .requirement-actions { grid-column:2; display:flex; flex-wrap:wrap; }
+.requirement-title-line h3 { font-family:var(--font-editorial); font-size:1.08rem; letter-spacing:-0.01em; }
+.requirement-evidence-trigger { border:0; padding:0; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.requirement-evidence-trigger[aria-pressed="true"] { text-decoration:underline; text-underline-offset:3px; }
+.requirement-evidence-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+@media (max-width:900px) { .requirements-split { grid-template-columns:minmax(0, 1fr); } .requirements-source { position:static; } }

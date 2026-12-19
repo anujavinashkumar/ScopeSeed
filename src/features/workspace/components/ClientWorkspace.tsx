@@ -2,7 +2,9 @@ import { MicInput, MicTextarea } from "./MicField";
 import { WorkspaceUnavailable } from "../pages/WorkspaceUnavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Plus, X } from "lucide-react";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Plus from "lucide-react/icons/plus";
+import X from "lucide-react/icons/x";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { Tabs } from "../../../shared/components/shared";
 import {

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, FolderOpen } from "lucide-react";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import FolderOpen from "lucide-react/icons/folder-open";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import {

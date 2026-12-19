@@ -5,6 +5,7 @@ import {
   Check,
   LockKeyhole,
   Mail,
+  Phone,
   UserRound,
 } from "lucide-react";
 import { Logo } from "../../../shared/components/shared";
@@ -47,12 +48,14 @@ export function Auth({ mode }: { mode: AuthMode }) {
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [interest, setInterest] = useState("");
   const [otherInterest, setOtherInterest] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [showPasswordResetHelp, setShowPasswordResetHelp] = useState(false);
   const isRegister = mode === "register";
 
   useLayoutEffect(() => {
@@ -109,6 +112,15 @@ export function Auth({ mode }: { mode: AuthMode }) {
       setError("Enter your area of interest.");
       return;
     }
+    if (
+      isRegister &&
+      role === "user" &&
+      mobileNumber &&
+      !/^[6-9]\d{9}$/.test(mobileNumber)
+    ) {
+      setError("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -117,6 +129,10 @@ export function Auth({ mode }: { mode: AuthMode }) {
         password,
         name: isRegister ? name.trim() : undefined,
         role: role === "client" ? "client" : "freelancer",
+        mobileNumber:
+          isRegister && role === "user" && mobileNumber
+            ? mobileNumber
+            : undefined,
         interests:
           isRegister && role === "user"
             ? [interest === "Other" ? otherInterest.trim() : interest]
@@ -177,7 +193,9 @@ export function Auth({ mode }: { mode: AuthMode }) {
 
       <main className="auth-main">
         <section className="auth-shell" aria-labelledby="auth-title">
-          <aside className="auth-story">
+          <aside
+            className={`auth-story${isRegister ? "" : " auth-story--testers"}`}
+          >
             <span className="auth-eyebrow">Clarity before creation</span>
             <h1>
               A clearer start.
@@ -198,6 +216,51 @@ export function Auth({ mode }: { mode: AuthMode }) {
                 </span>
               ))}
             </div>
+            {!isRegister && (
+              <section
+                className="tester-credentials"
+                aria-labelledby="tester-credentials-title"
+              >
+                <h2 id="tester-credentials-title">Welcome Testers!</h2>
+                <p>Please continue using these credentials.</p>
+                <div className="tester-credential-groups">
+                  <div className="tester-credential-account">
+                    <h3>Freelancer / Developer</h3>
+                    <dl>
+                      <div>
+                        <dt>User ID</dt>
+                        <dd>
+                          <code>demo@scopeseed.com</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Password</dt>
+                        <dd>
+                          <code>DemoPass123!</code>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <div className="tester-credential-account">
+                    <h3>Client</h3>
+                    <dl>
+                      <div>
+                        <dt>User ID</dt>
+                        <dd>
+                          <code>client@scopeseed.com</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Password</dt>
+                        <dd>
+                          <code>DemoPass123!</code>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              </section>
+            )}
           </aside>
 
           <div className="auth-card">
@@ -281,6 +344,34 @@ export function Auth({ mode }: { mode: AuthMode }) {
                   )}
                 </fieldset>
               )}
+              {isRegister && role === "user" && (
+                <label>
+                  <span>Mobile number (optional)</span>
+                  <div className="auth-input auth-phone-input">
+                    <Phone size={18} aria-hidden="true" />
+                    <span className="auth-country-code" aria-hidden="true">
+                      +91
+                    </span>
+                    <input
+                      name="mobileNumber"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      placeholder="10-digit mobile number"
+                      maxLength={10}
+                      value={mobileNumber}
+                      onChange={(event) => {
+                        const digits = event.target.value.replace(/\D/g, "");
+                        const nationalNumber =
+                          digits.length > 10 && digits.startsWith("91")
+                            ? digits.slice(2)
+                            : digits;
+                        setMobileNumber(nationalNumber.slice(0, 10));
+                      }}
+                    />
+                  </div>
+                </label>
+              )}
               <label>
                 <span>Email address</span>
                 <div className="auth-input">
@@ -328,6 +419,24 @@ export function Auth({ mode }: { mode: AuthMode }) {
                   />
                 </div>
               </label>
+              {!isRegister && (
+                <div className="auth-password-recovery">
+                  <button
+                    type="button"
+                    aria-expanded={showPasswordResetHelp}
+                    onClick={() =>
+                      setShowPasswordResetHelp((visible) => !visible)
+                    }
+                  >
+                    Forgot password?
+                  </button>
+                  {showPasswordResetHelp && (
+                    <p role="status">
+                      Password recovery is not configured for this service yet.
+                    </p>
+                  )}
+                </div>
+              )}
               {isRegister && (
                 <label>
                   <span>Confirm password</span>

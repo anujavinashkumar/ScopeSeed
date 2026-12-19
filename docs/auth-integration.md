@@ -4,7 +4,8 @@
 
 Configure `VITE_AUTH_API_BASE=/api/auth` for password authentication.
 
-Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account and session tables are created on server startup.
+Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account, session, and prompt-history tables are created on server
+startup.
 
 For internal/external failover configuration, set both:
 
@@ -12,11 +13,20 @@ For internal/external failover configuration, set both:
 - `DATABASE_EXTERNAL_URL`: external PostgreSQL hostname. Used when the internal URL is unreachable.
 - `DATABASE_URL`: legacy fallback URL; it is used outside Render when neither of the specific variables is set.
 
-- `POST /register`: `{ email, password, name, role? }`; creates the account and establishes a secure HttpOnly cookie session.
+- `POST /register`: `{ email, password, name, role?, mobileNumber? }`; creates the account and establishes a secure HttpOnly cookie session. Freelancer/developer registration may include an optional 10-digit Indian mobile number, stored with the `+91` country code.
 - `POST /login`: `{ email, password }`; verifies credentials and establishes a secure HttpOnly cookie session.
 - `GET /session`: `{ user: { id, role } }`; return 401 for guests. The frontend verifies this after login/registration and before bypassing the guest allowance. Browser flags are never authentication.
 
 When `DATABASE_URL` is unset, the server uses process-memory storage for local development. This fallback is lost on restart and is not shared across replicas.
+
+Signed-in users can save homepage prompts and their generated analysis through
+`POST /api/prompt-history`, read only their own entries through
+`GET /api/prompt-history`, and download their entries through
+`GET /api/prompt-history/pdf`. Prompt rows are scoped by the authenticated
+session's user ID. The dashboard and PDF include the analysis explanations;
+the PDF also shows an example explanation for each saved analysis. It is
+rendered by the internal FastAPI source service using `fpdf2`; timestamps are
+shown in `Asia/Kolkata`.
 
 Use server-side authorization, credential validation, CSRF protection, rate limiting, session expiry, and guest quota enforcement. Frontend role selection only personalizes the UI. API failures must use appropriate non-2xx status codes. Configure a request size limit and never log passwords.
 

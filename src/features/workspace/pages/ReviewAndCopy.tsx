@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Clipboard, Pencil } from "lucide-react";
+import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
+import AlertTriangle from "lucide-react/icons/triangle-alert";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Clipboard from "lucide-react/icons/clipboard";
+import Pencil from "lucide-react/icons/pencil";
 import { projectExamples } from "../../../shared/data/projectExamples";
 import { useProject } from "../../../shared/context/ProjectContext";
 import type { HumanReviewItem } from "../../../shared/types/project";
@@ -300,6 +303,7 @@ export function ReviewAndCopy() {
 
   return (
     <div className="review-copy-page">
+      <ReportNavigation />
       <ol className="review-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li

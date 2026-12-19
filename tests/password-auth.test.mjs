@@ -92,6 +92,19 @@ test("password registration and login create secure cookie sessions", async () =
       );
     }
 
+    const invalidMobileResponse = await fetch(`${base}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "invalid-mobile@example.com",
+        password: "CorrectHorse1!",
+        name: "Test User",
+        role: "freelancer",
+        mobileNumber: "12345",
+      }),
+    });
+    assert.equal(invalidMobileResponse.status, 400);
+
     const registerResponse = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -119,6 +132,7 @@ test("password registration and login create secure cookie sessions", async () =
         password: "AnotherPass2@",
         name: "Second User",
         role: "freelancer",
+        mobileNumber: "9876543210",
       }),
     });
     assert.equal(secondUserResponse.status, 200);
@@ -165,9 +179,23 @@ test("password registration and login create secure cookie sessions", async () =
       body: JSON.stringify({
         email: "demo@scopeseed.com",
         password: "DemoPass123!",
+        role: "freelancer",
       }),
     });
     assert.equal(demoLogin.status, 200);
+    assert.equal((await demoLogin.json()).user.role, "freelancer");
+
+    const clientDemoLogin = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "client@scopeseed.com",
+        password: "DemoPass123!",
+        role: "client",
+      }),
+    });
+    assert.equal(clientDemoLogin.status, 200);
+    assert.equal((await clientDemoLogin.json()).user.role, "client");
 
     const loginResponse = await fetch(`${base}/api/auth/login`, {
       method: "POST",

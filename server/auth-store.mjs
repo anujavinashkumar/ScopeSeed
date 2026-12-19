@@ -16,7 +16,7 @@ const pools = databaseUrls.map((connectionString) =>
           ? false
           : { rejectUnauthorized: false },
       max: 10,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 15000,
       idleTimeoutMillis: 30000,
     }),
 );
@@ -47,6 +47,7 @@ export async function initializeAuthStore() {
       email TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       role TEXT NOT NULL,
+      phone_number TEXT,
       interests JSONB NOT NULL DEFAULT '[]'::jsonb,
       password_salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
@@ -55,6 +56,9 @@ export async function initializeAuthStore() {
   `));
   await withDatabase((pool) => pool.query(
     "ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS interests JSONB NOT NULL DEFAULT '[]'::jsonb",
+  ));
+  await withDatabase((pool) => pool.query(
+    "ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS phone_number TEXT",
   ));
   await withDatabase((pool) => pool.query(`
     CREATE TABLE IF NOT EXISTS auth_sessions (
@@ -65,6 +69,21 @@ export async function initializeAuthStore() {
   `));
   await withDatabase((pool) => pool.query(
     "CREATE INDEX IF NOT EXISTS auth_sessions_expires_idx ON auth_sessions(expires_at)",
+  ));
+  await withDatabase((pool) => pool.query(`
+    CREATE TABLE IF NOT EXISTS prompt_history (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+      prompt TEXT NOT NULL,
+      output JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `));
+  await withDatabase((pool) => pool.query(
+    "ALTER TABLE prompt_history ADD COLUMN IF NOT EXISTS output JSONB",
+  ));
+  await withDatabase((pool) => pool.query(
+    "CREATE INDEX IF NOT EXISTS prompt_history_user_created_idx ON prompt_history(user_id, created_at DESC)",
   ));
 }
 
@@ -103,13 +122,14 @@ export async function findAuthUserByEmail(email) {
 export async function createAuthUser(user) {
   if (!activePool) throw new Error("PostgreSQL authentication is not configured.");
   await withDatabase((pool) => pool.query(
-    `INSERT INTO auth_users (id, email, name, role, interests, password_salt, password_hash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    `INSERT INTO auth_users (id, email, name, role, phone_number, interests, password_salt, password_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
       user.id,
       user.email,
       user.name,
       user.role,
+      user.phoneNumber ?? null,
       JSON.stringify(user.interests ?? []),
       user.password.salt,
       user.password.hash,
@@ -142,6 +162,42 @@ export async function findAuthSession(sessionId) {
     return null;
   }
   return { id: row.user_id, name: row.name, role: row.role };
+}
+
+export async function createPromptHistoryEntry(id, userId, prompt, output) {
+  const result = await withDatabase((pool) =>
+    pool.query(
+      `INSERT INTO prompt_history (id, user_id, prompt, output)
+       VALUES ($1, $2, $3, $4::jsonb)
+       RETURNING id, prompt, output, created_at`,
+      [id, userId, prompt, output === null ? null : JSON.stringify(output)],
+    ),
+  );
+  const row = result.rows[0];
+  return {
+    id: row.id,
+    prompt: row.prompt,
+    output: row.output ?? null,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function listPromptHistory(userId) {
+  const result = await withDatabase((pool) =>
+    pool.query(
+      `SELECT id, prompt, output, created_at
+       FROM prompt_history
+       WHERE user_id = $1
+       ORDER BY created_at DESC`,
+      [userId],
+    ),
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    prompt: row.prompt,
+    output: row.output ?? null,
+    createdAt: new Date(row.created_at).toISOString(),
+  }));
 }
 
 export async function deleteAuthSession(sessionId) {

@@ -12,3 +12,5 @@ fastapi
 uvicorn
 faster-whisper
 python-multipart
+fpdf2
+tzdata

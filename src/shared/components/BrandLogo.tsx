@@ -9,10 +9,8 @@ export function BrandLogo({ compact = false }: { compact?: boolean }) {
   return (
     <Link className={`brand brand-logo${compact ? " brand-logo-compact" : ""}`} to={routes.home.href} aria-label={`${BRAND.name} home`} data-appearance={appearance}>
       <span className="brand-logo-art" aria-hidden="true">
-        {compact ? <img className="brand-logo-symbol" src="/brand/symbol.png" alt="" width="36" height="36" /> : <>
-          <img className="brand-logo-light" src="/brand/logo-light.png" alt="" width="170" height="44" />
-          <img className="brand-logo-dark" src="/brand/logo-dark.png" alt="" width="170" height="44" />
-        </>}
+        <img className={compact ? "brand-logo-symbol" : "brand-logo-full"} src={`${import.meta.env.BASE_URL}brand/${compact ? "symbol-v3.png" : "official-logo-v3.png"}`} alt="" width={compact ? 144 : 320} height={compact ? 144 : 194} />
+        {!compact && <span className="brand-logo-wordmark">ScopeSeed</span>}
       </span>
     </Link>
   );

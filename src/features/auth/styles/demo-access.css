@@ -154,6 +154,7 @@
   .auth-demo-page { --auth-gutter:24px; }
   .auth-demo-page .auth-shell { grid-template-columns:minmax(0,1fr); max-width:var(--auth-column-width); }
   .auth-demo-page .auth-story { display:none; }
+  .auth-demo-page .auth-story--testers { display:block; transform:none; }
   .auth-demo-page .auth-demo-extension { justify-content:center; }
 }
 @media (max-width:480px) {

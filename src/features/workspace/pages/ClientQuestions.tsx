@@ -1,17 +1,15 @@
 import { MicInput, MicTextarea } from "../components/MicField";
 import { ClientSharing } from "../components/ClientSharing";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Clipboard,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Clipboard from "lucide-react/icons/clipboard";
+import Pencil from "lucide-react/icons/pencil";
+import Plus from "lucide-react/icons/plus";
+import RotateCcw from "lucide-react/icons/rotate-ccw";
+import Trash2 from "lucide-react/icons/trash-2";
+import X from "lucide-react/icons/x";
 import {
   type Finding,
 } from "../../../shared/data/projectExamples";
@@ -252,6 +250,7 @@ export function ClientQuestions() {
 
   return (
     <div className="client-questions-page">
+      <ReportNavigation />
       {can("editOwnRequest") && <FreelancerReanalysis />}
       <ol className="questions-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (

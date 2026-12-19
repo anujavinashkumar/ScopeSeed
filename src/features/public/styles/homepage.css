@@ -207,6 +207,21 @@ select {
 .secondary:hover {
   background: var(--secondary);
 }
+.demo-cta-button {
+  border-color: #ad2e03;
+  background: #ad2e03;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.demo-cta-button:hover {
+  border-color: #8f2502;
+  background: #8f2502;
+  color: #fff;
+}
 .actions {
   display: flex;
   gap: 12px;
@@ -479,6 +494,16 @@ h1 em {
   border-radius: var(--radius-lg);
   box-shadow: 0 16px 38px rgba(7, 27, 41, 0.08);
 }
+.quality-input-panel.quality-analysis-loading {
+  position: relative;
+  min-height: clamp(360px, 60vh, 640px);
+  padding: 0;
+  overflow: hidden;
+}
+.quality-input-panel.quality-analysis-loading
+  > :not(.analysis-loading-view) {
+  display: none;
+}
 .quality-input-panel .sheet-label {
   align-items: flex-start;
   margin-bottom: 18px;
@@ -589,7 +614,7 @@ h1 em {
 }
 .quality-source-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr) minmax(0, 0.75fr);
   gap: 16px;
 }
 .quality-source-option {
@@ -605,9 +630,30 @@ h1 em {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+.quality-file-help {
+  transform: translateY(-2px);
+}
+.quality-audio-help {
+  transform: translateY(-4px);
+}
 .quality-upload-control {
   position: relative;
   display: inline-flex;
+}
+.quality-audio-upload-control {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+.quality-audio-upload-control .quality-upload-button {
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: 22px;
+  white-space: nowrap;
+}
+.quality-audio-upload-control .quality-mic-button {
+  flex: 0 0 auto;
 }
 .quality-upload-button {
   min-height: 44px;

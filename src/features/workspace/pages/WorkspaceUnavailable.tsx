@@ -1,4 +1,5 @@
-import { ArrowLeft, Construction } from "lucide-react";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import Construction from "lucide-react/icons/construction";
 import { Link } from "react-router-dom";
 
 export function WorkspaceUnavailable({

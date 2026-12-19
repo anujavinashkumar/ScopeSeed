@@ -1,4 +1,6 @@
-import { BriefcaseBusiness, UserRound, Sparkles } from "lucide-react";
+import BriefcaseBusiness from "lucide-react/icons/briefcase-business";
+import UserRound from "lucide-react/icons/user-round";
+import Sparkles from "lucide-react/icons/sparkles";
 import type { WorkingIdentity } from "../../../shared/types/preferences";
 
 // Presentation only. Never use this projection to authorize an operation.

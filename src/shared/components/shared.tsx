@@ -1,4 +1,4 @@
-import { Play } from "lucide-react";
+import Play from "lucide-react/icons/play";
 import { Link } from "react-router-dom";
 import { useRef, type ReactNode } from "react";
 import {
@@ -22,8 +22,8 @@ export function StatusLabel({ status }: { status: Status }) {
 export function Actions() {
   return (
     <div className="actions">
-      <Link className="button secondary" to="/demo">
-        <Play size={16} aria-hidden="true" /> Try Interactive Demo
+      <Link className="button secondary demo-cta-button" to="/demo">
+        <Play size={16} aria-hidden="true" /> Is My Brief Perfect ?
       </Link>
     </div>
   );

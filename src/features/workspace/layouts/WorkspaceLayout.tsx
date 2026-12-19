@@ -7,19 +7,19 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import {
-  ChevronLeft,
-  ChevronRight,
-  UserRound,
-  Monitor,
-  Moon,
-  Sun,
-  X,
-} from "lucide-react";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import UserRound from "lucide-react/icons/user-round";
+import Monitor from "lucide-react/icons/monitor";
+import Moon from "lucide-react/icons/moon";
+import Sun from "lucide-react/icons/sun";
+import X from "lucide-react/icons/x";
 import { RoutePending } from "../../../shared/components/RoutePending";
 import { Logo } from "../../../shared/components/shared";
 import { IndividualWorkspace } from "../components/IndividualWorkspace";
 import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
+import { PromptHistoryPanel } from "../components/PromptHistoryPanel";
 import { ProfessionalWorkspace, ProfessionalRequestContext, ProfessionalReportActions } from "../components/ProfessionalWorkspace";
 import { presentationRole, presentationRoleName, presentationRoles } from "../config/presentationRoles";
 import { ClientWorkspace } from "../components/ClientWorkspace";
@@ -313,6 +313,12 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                 <option value="system">System</option>
               </AppearanceSelect>
             </label>
+            {authUser && location.pathname === "/workspace" && (
+              <Link className="workspace-website-link" to="/">
+                <ArrowLeft size={16} aria-hidden="true" />
+                Back to website
+              </Link>
+            )}
             {mode && (
               <span className="workspace-sample-label">
                 {mode.kind === "demo" ? "Demo" : "Preview"}
@@ -402,6 +408,9 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                 )}
                 <WorkspacePageEffects role={role} />
               </Suspense>
+              {authUser && !mode && location.pathname === "/workspace" && (
+                <PromptHistoryPanel />
+              )}
             </>
           )}
         </main>
@@ -448,7 +457,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
               Return to website
             </Link>
           </nav>
-          {canSwitchRole && (
+          {canSwitchRole && role !== "freelancer" && role !== "developer" && (
             <label className="workspace-role-switcher">
               <span>
                 {mode?.kind === "demo" ? "Switch Role" : "Preview role"}

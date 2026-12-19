@@ -1,17 +1,16 @@
 import { hasCondition } from "../utils/developerWorkspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import {
-  AlertCircle,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Clipboard,
-  Filter,
-  Search,
-  Undo2,
-  X,
-} from "lucide-react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
+import AlertCircle from "lucide-react/icons/alert-circle";
+import ArrowLeft from "lucide-react/icons/arrow-left";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Check from "lucide-react/icons/check";
+import Clipboard from "lucide-react/icons/clipboard";
+import Filter from "lucide-react/icons/filter";
+import Search from "lucide-react/icons/search";
+import Undo2 from "lucide-react/icons/undo-2";
+import X from "lucide-react/icons/x";
 import {
   projectExamples,
   type Finding,
@@ -103,6 +102,7 @@ export function RequirementReview() {
     draftRequest,
     reviewedFindingIds,
     toggleReviewedFinding,
+    isSample,
   } = useProject();
   const result: ProjectExample = analysisResult ?? {
     ...projectExamples[0],
@@ -120,6 +120,7 @@ export function RequirementReview() {
     role === "developer" ? searchParams.get("finding") : null,
   );
   const [clipboardStatus, setClipboardStatus] = useState("");
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
   const evidenceDialog = useRef<HTMLDialogElement>(null);
   const sourceDialog = useRef<HTMLDialogElement>(null);
@@ -128,6 +129,8 @@ export function RequirementReview() {
 
   const selectedFinding =
     result.findings.find((finding) => finding.id === selectedId) ?? null;
+  const focusedFinding = result.findings.find((finding) => finding.id === focusedId) ?? null;
+  const answerEvidence = Boolean(focusedFinding?.evidenceSource || focusedFinding?.evidence?.[0]?.source === "answer");
 
   useEffect(() => {
     if (selectedFinding) evidenceDialog.current?.showModal();
@@ -229,6 +232,7 @@ export function RequirementReview() {
 
   return (
     <div className="requirement-review">
+      <ReportNavigation />
       {comparison && analysisResult?.request === comparison.request &&
         (["confirmed", "unclear", "missing"] as const).every(status =>
           Number.isInteger(comparison.before?.[status]) && comparison.before[status] >= 0 &&
@@ -256,11 +260,8 @@ export function RequirementReview() {
       <header className="requirements-heading">
         <div>
           <span className="workspace-eyebrow">Evidence lens</span>
-          <h1>
-            {role === "developer"
-              ? "Inspect implementation requirements"
-              : "Understand everything. Assume nothing."}
-          </h1>
+          <h1>{result.title}</h1>
+          <p>{result.summary}</p>
           <p>
             {role === "general"
               ? "Review your requirements against their original wording before preparing your brief."
@@ -393,6 +394,14 @@ export function RequirementReview() {
         <strong>{reviewProgress}%</strong>
       </div>
 
+      <div className="requirements-split">
+      <aside className="requirements-source" aria-label="Original request and selected evidence">
+        <h2>Original client request</h2>
+        {focusedFinding && !answerEvidence ? <HighlightedRequest request={result.request} finding={focusedFinding} /> : <p className="source-text">{result.request}</p>}
+        <p role="status">{answerEvidence ? "Answer evidence is available in View Details; it is not attributed to the original request." : focusedFinding ? evidenceLabel(verifyEvidence(result.request, focusedFinding)) : "Select a finding to highlight its exact source wording."}</p>
+        <button type="button" className="workspace-secondary-action" onClick={copyOriginalRequest}>Copy Original Request</button>
+        <p role="status">{clipboardStatus}</p>
+      </aside>
       <section className="requirement-list" aria-label="Requirement findings">
         {visibleFindings.length === 0 ? (
           <div className="requirement-empty">
@@ -406,7 +415,10 @@ export function RequirementReview() {
             </button>
           </div>
         ) : (
-          visibleFindings.map((finding) => {
+          (["confirmed", "unclear", "missing"] as const).map((category) => <section className={`requirement-group group-${category}`} key={category} aria-label={`${classificationLabels[category]} requirements`}>
+          <h2>{classificationLabels[category]} <span>{visibleFindings.filter((finding) => finding.status === category).length}</span></h2>
+          {!visibleFindings.some((finding) => finding.status === category) && <p className="requirement-empty-category">No {classificationLabels[category].toLowerCase()} findings match this view.</p>}
+          {visibleFindings.filter((finding) => finding.status === category).map((finding) => {
             const evidence = verifyEvidence(result.request, finding);
             const isReviewed = reviewedFindingIds.has(finding.id);
             return (
@@ -425,7 +437,8 @@ export function RequirementReview() {
                 </div>
                 <div className="requirement-main">
                   <div className="requirement-title-line">
-                    <h2>{finding.title}</h2>
+                    <h3><button className="requirement-evidence-trigger" type="button" aria-pressed={focusedId === finding.id} onClick={() => setFocusedId(finding.id)}>{finding.title}</button></h3>
+                    {!finding.exclusion && hasCondition(finding, sourceAnalysis) && <span className="exclusion-label">Conditional</span>}
                     {finding.exclusion ? (
                       <span className="exclusion-label">
                         Explicit exclusion · Out of scope
@@ -462,6 +475,7 @@ export function RequirementReview() {
                       selectedTrigger.current =
                         event.currentTarget as HTMLButtonElement;
                       setSelectedId(finding.id);
+                      setFocusedId(finding.id);
                     }}
                   >
                     View Details
@@ -470,9 +484,11 @@ export function RequirementReview() {
                 </div>
               </article>
             );
-          })
+          })}
+          </section>)
         )}
       </section>
+      </div>
 
       <footer className="requirements-next">
         <Link className="workspace-secondary-action" to="/workspace/analyze">
@@ -482,18 +498,18 @@ export function RequirementReview() {
         <Link
           className="workspace-new-button"
           to={
-            role === "developer"
+            role === "developer" && !isSample
               ? "/workspace/dependencies"
-              : role === "freelancer" || role === "general"
+              : role === "freelancer" || role === "general" || role === "developer"
                 ? "/workspace/questions"
                 : "/workspace/brief"
           }
         >
-          {role === "developer"
+          {role === "developer" && !isSample
             ? "Continue to Dependencies"
             : role === "general"
               ? "Continue to Clarifications"
-              : role === "freelancer"
+              : role === "freelancer" || role === "developer"
                 ? "Continue to Client Questions"
                 : "Continue to Project Brief"}
           <ArrowRight size={17} aria-hidden="true" />

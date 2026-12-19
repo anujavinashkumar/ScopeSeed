@@ -177,6 +177,10 @@ test("report validation checks counts, IDs, and exact answer evidence", () => {
   assert.equal(isPromptAnalysis(analysis, clarificationAnswers), true);
   assert.equal(isPromptAnalysis(analysis), false);
 
+  const unscored = structuredClone(analysis);
+  unscored.prompt_score = null;
+  assert.equal(isPromptAnalysis(unscored, clarificationAnswers), true);
+
   const invalidReference = structuredClone(analysis);
   invalidReference.brief[0].question_ids = ["unknown-question"];
   assert.equal(isPromptAnalysis(invalidReference, clarificationAnswers), false);
@@ -209,6 +213,14 @@ test("workspace import retains answers, evidence and exclusions without demo fal
     "booking-site",
   ]);
   assert.deepEqual(imported.result.qualityScore, analysis.prompt_score);
+  const unscoredAnalysis = structuredClone(analysis);
+  unscoredAnalysis.prompt_score = null;
+  const importedUnscored = workspaceAnalysis(
+    unscoredAnalysis,
+    clarificationAnswers,
+    [],
+  );
+  assert.equal("qualityScore" in importedUnscored.result, false);
   assert.ok(!imported.result.findings.some((f) => f.id === "booking-site"));
   assert.ok(
     imported.brief.sections.some(

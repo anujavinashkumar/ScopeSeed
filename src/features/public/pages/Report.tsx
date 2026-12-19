@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { routes } from "../../../app/routes";
+import { AnalysisLoadingAnimation } from "../../../shared/components/AnalysisLoadingAnimation";
 import { PromptScoreboard } from "../../../shared/components/PromptScoreboard";
 import { analyzeUpdatedPrompt } from "../../../shared/utils/analyzePrompt";
 import {
@@ -387,7 +388,9 @@ function AnalysisReport({
             </span>
           ))}
         </div>
-        <PromptScoreboard score={data.analysis.prompt_score} />
+        {data.analysis.prompt_score ? (
+          <PromptScoreboard score={data.analysis.prompt_score} />
+        ) : null}
       </section>
 
       <section
@@ -793,8 +796,10 @@ export function Report() {
             </section>
 
             <form
-              className="report-follow-up-panel report-answers-form"
+              className={`report-follow-up-panel report-answers-form${isSubmittingAnswers ? " analysis-loading-container" : ""}`}
               onSubmit={submitAnswers}
+              aria-label={isSubmittingAnswers ? "Updating the analysis" : undefined}
+              aria-busy={isSubmittingAnswers}
             >
               <h3>Your answers</h3>
               <p className="report-answer-help">
@@ -830,9 +835,7 @@ export function Report() {
                 TokenRouter for another analysis. API use may incur charges.
               </p>
               {isSubmittingAnswers ? (
-                <p className="report-follow-up-status" role="status">
-                  Updating analysis…
-                </p>
+                <AnalysisLoadingAnimation message="Updating your analysis. Please wait…" />
               ) : null}
               {submitError ? (
                 <p className="report-follow-up-status error" role="alert">

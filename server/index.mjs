@@ -1,8 +1,12 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  handleErrorMiddleware,
+  RequestError,
+} from "./error-handler.mjs";
 import { serveStatic } from "./static.mjs";
-import { AnalysisError, analyzePromptWithProviders } from "./analysis.mjs";
+import { analyzePromptWithProviders } from "./analysis.mjs";
 import {
   persistentAuth,
   initializeAuthStore,
@@ -11,6 +15,8 @@ import {
   createAuthSession,
   findAuthSession,
   deleteAuthSession,
+  createPromptHistoryEntry,
+  listPromptHistory,
   ensureDemoAccount,
   closeAuthStore,
 } from "./auth-store.mjs";
@@ -20,6 +26,7 @@ const port = Number(process.env.PORT ?? 3001);
 const maxBodyBytes = 200_000;
 const maxVoiceBodyBytes = 26 * 1024 * 1024;
 const maxPromptLength = 50_000;
+const maxPromptOutputBytes = 100_000;
 const maxSourceTextLength = 50_000;
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const allowedOrigin =
@@ -29,7 +36,9 @@ const allowedOrigin =
 const host = process.env.HOST ?? "127.0.0.1";
 const authUsers = new Map();
 const authSessions = new Map();
+const inMemoryPromptHistory = new Map();
 const demoEmail = "demo@scopeseed.com";
+const clientDemoEmail = "client@scopeseed.com";
 const demoPassword = "DemoPass123!";
 const registrationPasswordPattern = /^[A-Za-z0-9@#!]{8,16}$/;
 const emailPattern =
@@ -45,6 +54,19 @@ function parseCookies(request) {
     cookies[pair.slice(0, separator).trim()] = pair.slice(separator + 1).trim();
   }
   return cookies;
+}
+
+async function authenticatedUser(request) {
+  const sessionId = parseCookies(request).scopeseed_session;
+  if (!sessionId) return null;
+  if (persistentAuth) return findAuthSession(sessionId);
+
+  const session = authSessions.get(sessionId);
+  if (!session || session.expiresAt <= Date.now()) {
+    authSessions.delete(sessionId);
+    return null;
+  }
+  return session.user;
 }
 
 function setSessionCookie(response, sessionId) {
@@ -80,13 +102,6 @@ function verifyPassword(password, stored) {
   const actual = scryptSync(password, stored.salt, 64);
   const expected = Buffer.from(stored.hash, "base64");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-
-class RequestError extends Error {
-  constructor(message, statusCode) {
-    super(message);
-    this.statusCode = statusCode;
-  }
 }
 
 function sendJson(response, statusCode, body) {
@@ -128,7 +143,13 @@ async function readRequestBody(request, maxBytes) {
   return Buffer.concat(chunks);
 }
 
-const server = createServer(async (request, response) => {
+const server = createServer((request, response) => {
+  void handleRequest(request, response).catch((error) => {
+    handleErrorMiddleware(error, request, response);
+  });
+});
+
+async function handleRequest(request, response) {
   if (request.url === "/health" && request.method === "GET") {
     sendJson(response, 200, { status: "ok" });
     return;
@@ -161,12 +182,9 @@ const server = createServer(async (request, response) => {
         text: typeof result?.text === "string" ? result.text : "",
       });
     } catch (error) {
-      if (error instanceof RequestError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
-      }
-      sendJson(response, 502, {
-        error: error instanceof Error ? error.message : "Voice transcription failed.",
+      handleErrorMiddleware(error, request, response, {
+        statusCode: 502,
+        message: "Voice transcription failed.",
       });
     }
     return;
@@ -216,15 +234,9 @@ const server = createServer(async (request, response) => {
           : text;
       sendJson(response, 200, { text: sourceText });
     } catch (error) {
-      if (error instanceof RequestError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
-      }
-      sendJson(response, 502, {
-        error:
-          error instanceof Error
-            ? error.message
-            : "The Google Drive file could not be fetched.",
+      handleErrorMiddleware(error, request, response, {
+        statusCode: 502,
+        message: "The source URL could not be fetched.",
       });
     }
     return;
@@ -297,6 +309,23 @@ const server = createServer(async (request, response) => {
       )
         ? body.role
         : "general";
+      const isFreelancerRole =
+        role === "freelancer" || role === "developer";
+      if (
+        body.mobileNumber !== undefined &&
+        body.mobileNumber !== null &&
+        typeof body.mobileNumber !== "string"
+      ) {
+        throw new RequestError("Enter a valid 10-digit Indian mobile number.", 400);
+      }
+      const mobileNumber =
+        typeof body.mobileNumber === "string" ? body.mobileNumber.trim() : "";
+      if (
+        mobileNumber &&
+        (!isFreelancerRole || !/^[6-9]\d{9}$/.test(mobileNumber))
+      ) {
+        throw new RequestError("Enter a valid 10-digit Indian mobile number.", 400);
+      }
       const interests = Array.isArray(body.interests)
         ? body.interests
             .filter((interest) => typeof interest === "string")
@@ -305,7 +334,14 @@ const server = createServer(async (request, response) => {
             .slice(0, 12)
         : [];
       const password = hashPassword(body.password);
-      const user = { id: randomUUID(), name, email, role, interests };
+      const user = {
+        id: randomUUID(),
+        name,
+        email,
+        role,
+        phoneNumber: mobileNumber ? `+91${mobileNumber}` : null,
+        interests,
+      };
       if (persistentAuth) {
         await createAuthUser({ ...user, password });
       } else {
@@ -329,12 +365,9 @@ const server = createServer(async (request, response) => {
       setSessionCookie(response, sessionId);
       sendJson(response, 200, { user: session });
     } catch (error) {
-      if (error instanceof RequestError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
-      }
-      console.error("Unexpected registration server error.", error);
-      sendJson(response, 500, { error: "The account could not be created." });
+      handleErrorMiddleware(error, request, response, {
+        message: "The account could not be created.",
+      });
     }
     return;
   }
@@ -400,12 +433,9 @@ const server = createServer(async (request, response) => {
       setSessionCookie(response, sessionId);
       sendJson(response, 200, { user: session });
     } catch (error) {
-      if (error instanceof RequestError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
-      }
-      console.error("Unexpected login server error.", error);
-      sendJson(response, 500, { error: "Sign-in could not be completed." });
+      handleErrorMiddleware(error, request, response, {
+        message: "Sign-in could not be completed.",
+      });
     }
     return;
   }
@@ -426,6 +456,121 @@ const server = createServer(async (request, response) => {
   }
 
   const requestPath = new URL(request.url ?? "/", "http://localhost").pathname;
+  if (
+    requestPath === "/api/prompt-history" ||
+    requestPath === "/api/prompt-history/pdf"
+  ) {
+    const origin = request.headers.origin;
+    if (origin && origin !== allowedOrigin) {
+      sendJson(response, 403, { error: "Origin not allowed." });
+      return;
+    }
+
+    const user = await authenticatedUser(request);
+    if (!user) {
+      sendJson(response, 401, { error: "Not authenticated." });
+      return;
+    }
+
+    if (requestPath === "/api/prompt-history" && request.method === "POST") {
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt) throw new RequestError("Enter prompt text to save.", 400);
+      if (prompt.length > maxPromptLength) {
+        throw new RequestError(
+          `Prompt text must be ${maxPromptLength.toLocaleString()} characters or fewer.`,
+          413,
+        );
+      }
+      let output = null;
+      if (body.output !== undefined) {
+        if (
+          !body.output ||
+          typeof body.output !== "object" ||
+          Array.isArray(body.output) ||
+          body.output.original_request !== prompt
+        ) {
+          throw new RequestError(
+            "Analysis output must correspond to the saved prompt.",
+            400,
+          );
+        }
+        const outputJson = JSON.stringify(body.output);
+        if (Buffer.byteLength(outputJson, "utf8") > maxPromptOutputBytes) {
+          throw new RequestError("Analysis output is too large to save.", 413);
+        }
+        output = body.output;
+      }
+
+      const id = randomUUID();
+      const entry = persistentAuth
+        ? await createPromptHistoryEntry(id, user.id, prompt, output)
+        : {
+            id,
+            prompt,
+            output,
+            createdAt: new Date().toISOString(),
+          };
+      if (!persistentAuth) {
+        const history = inMemoryPromptHistory.get(user.id) ?? [];
+        history.unshift(entry);
+        inMemoryPromptHistory.set(user.id, history);
+      }
+      sendJson(response, 201, { prompt: entry });
+      return;
+    }
+
+    if (requestPath === "/api/prompt-history" && request.method === "GET") {
+      const prompts = persistentAuth
+        ? await listPromptHistory(user.id)
+        : (inMemoryPromptHistory.get(user.id) ?? []);
+      sendJson(response, 200, { prompts });
+      return;
+    }
+
+    if (requestPath === "/api/prompt-history/pdf" && request.method === "GET") {
+      const prompts = persistentAuth
+        ? await listPromptHistory(user.id)
+        : (inMemoryPromptHistory.get(user.id) ?? []);
+      const pythonApi = process.env.PYTHON_SOURCE_API_URL?.replace(/\/$/, "");
+      if (!pythonApi)
+        throw new RequestError("PDF export service is unavailable.", 503);
+      const pythonResponse = await fetch(`${pythonApi}/prompt-history/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompts: prompts.map(({ prompt, output, createdAt }) => ({
+            prompt,
+            output: output ?? null,
+            created_at: createdAt,
+          })),
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!pythonResponse.ok) {
+        const result = await pythonResponse.json().catch(() => null);
+        const detail =
+          typeof result?.detail === "string"
+            ? result.detail
+            : "Prompt history PDF could not be generated.";
+        throw new RequestError(detail, 502);
+      }
+      response.writeHead(200, {
+        "content-type": "application/pdf",
+        "content-disposition": 'attachment; filename="prompt-history.pdf"',
+        "cache-control": "no-store",
+      });
+      response.end(Buffer.from(await pythonResponse.arrayBuffer()));
+      return;
+    }
+
+    sendJson(response, 405, { error: "Method not allowed." });
+    return;
+  }
+
   const isUpdatedAnalysis = requestPath === "/api/analyze/updated";
   if (requestPath === "/api/analyze" || isUpdatedAnalysis) {
     if (request.method !== "POST") {
@@ -478,19 +623,13 @@ const server = createServer(async (request, response) => {
       }
 
       const result = await analyzePromptWithProviders(text, {
-        analysisProvider: "tokenrouter",
+        analysisProvider: "experientiallabs",
         clarificationAnswers: body.clarificationAnswers ?? [],
       });
       sendJson(response, 200, result);
     } catch (error) {
-      if (error instanceof RequestError || error instanceof AnalysisError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
-      }
-
-      console.error("Unexpected prompt analysis server error.", error);
-      sendJson(response, 500, {
-        error: "An unexpected analysis server error occurred.",
+      handleErrorMiddleware(error, request, response, {
+        message: "An unexpected analysis server error occurred.",
       });
     }
     return;
@@ -503,7 +642,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   sendJson(response, 404, { error: "Not found." });
-});
+}
 
 server.on("error", (error) => {
   console.error("Could not start the local server.", error);
@@ -544,13 +683,22 @@ initializeAuthStore()
       id: "demo-scopeseed-user",
       name: "ScopeSeed Demo",
       email: demoEmail,
-      role: "general",
+      role: "freelancer",
       password: demoPasswordRecord,
+    };
+    const clientDemoUser = {
+      id: "client-demo-scopeseed-user",
+      name: "ScopeSeed Client Demo",
+      email: clientDemoEmail,
+      role: "client",
+      password: hashPassword(demoPassword),
     };
     if (persistentAuth) {
       await ensureDemoAccount(demoUser);
+      await ensureDemoAccount(clientDemoUser);
     } else {
       authUsers.set(demoEmail, demoUser);
+      authUsers.set(clientDemoEmail, clientDemoUser);
     }
     server.listen(port, host, () => {
       console.info(

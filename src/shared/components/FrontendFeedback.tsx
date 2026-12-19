@@ -1,5 +1,40 @@
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { usePWA } from "../context/PWAContext";
+
+export function UnhandledErrorNotice() {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    function handleError(event: ErrorEvent) {
+      console.error("Unhandled frontend error.", event.error ?? event.message);
+      setHasError(true);
+    }
+
+    function handleRejection(event: PromiseRejectionEvent) {
+      console.error("Unhandled frontend promise rejection.", event.reason);
+      setHasError(true);
+    }
+
+    window.addEventListener("error", handleError);
+    window.addEventListener("unhandledrejection", handleRejection);
+    return () => {
+      window.removeEventListener("error", handleError);
+      window.removeEventListener("unhandledrejection", handleRejection);
+    };
+  }, []);
+
+  if (!hasError) return null;
+  return (
+    <div className="global-error-notice" role="alert">
+      <span>
+        An unexpected error occurred. Please try again or reload the page.
+      </span>
+      <button type="button" onClick={() => setHasError(false)}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
 
 export function ConnectivityNotice() {
   const { isOnline } = usePWA();

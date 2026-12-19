@@ -13,6 +13,9 @@ import {
   analyzeGuestRequest,
   GuestAllowanceUsed,
 } from "../../../shared/utils/guestAnalysis";
+import { getAuthSession } from "../../../shared/utils/auth";
+import { savePromptHistory } from "../../../shared/utils/promptHistory";
+import { AnalysisLoadingAnimation } from "../../../shared/components/AnalysisLoadingAnimation";
 import {
   createEmptyPromptAnalysis,
   type PromptAnalysis,
@@ -502,12 +505,21 @@ function PromptInputPanel({ id }: { id: string }) {
       !window.confirm("Clear this prompt and its references?")
     )
       return;
+    resetPrompt();
+  }
+
+  function resetPrompt() {
     setRequestText("");
     setSourceFileName(null);
     setUploadMessage(null);
     setLinkValue("");
     setReferences([]);
     setLinkMessage(null);
+    try {
+      sessionStorage.removeItem(promptDraftKey);
+    } catch {
+      /* Draft persistence is optional. */
+    }
   }
 
   async function addLinkReference() {
@@ -672,6 +684,7 @@ function PromptInputPanel({ id }: { id: string }) {
     setUploadMessage(null);
     submitting.current = true;
     setIsSubmitting(true);
+    let failureMessage = "Could not verify your account.";
     try {
       let sourceText = requestText;
       const directUrl = directSourceUrl(requestText);
@@ -684,17 +697,25 @@ function PromptInputPanel({ id }: { id: string }) {
           current.includes(source.href) ? current : [...current, source.href],
         );
       }
+      const authenticatedUser = await getAuthSession();
+      failureMessage = "Could not analyze this prompt.";
       const analysis: PromptAnalysis = sourceText.trim()
         ? await analyzeGuestRequest(sourceText)
         : createEmptyPromptAnalysis(sourceText);
+      if (authenticatedUser && sourceText.trim()) {
+        failureMessage = "Could not save this prompt and analysis to your history.";
+        await savePromptHistory(sourceText, analysis);
+      }
+      const reportState = {
+        requestText: sourceText,
+        references,
+        sourceFileName,
+        clarificationAnswers: [],
+        analysis,
+      };
+      resetPrompt();
       navigate(routes.report.href, {
-        state: {
-          requestText: sourceText,
-          references,
-          sourceFileName,
-          clarificationAnswers: [],
-          analysis,
-        },
+        state: reportState,
       });
     } catch (error) {
       const detail =
@@ -703,7 +724,7 @@ function PromptInputPanel({ id }: { id: string }) {
           : "An unexpected error occurred.";
       setUploadMessage({
         kind: "error",
-        text: `Could not analyze this prompt. ${detail}`,
+        text: `${failureMessage} ${detail}`,
       });
     } finally {
       submitting.current = false;
@@ -722,8 +743,9 @@ function PromptInputPanel({ id }: { id: string }) {
         onClose={closeRegistration}
       />
       <section
-        className="quality-input-panel"
-        aria-labelledby={`${id}-input-title`}
+        className={`quality-input-panel${isSubmitting ? " quality-analysis-loading" : ""}`}
+        aria-labelledby={isSubmitting ? undefined : `${id}-input-title`}
+        aria-label={isSubmitting ? "Analyzing your request" : undefined}
         aria-busy={isReadingFile || isSubmitting}
       >
         <div className="sheet-label">
@@ -731,7 +753,7 @@ function PromptInputPanel({ id }: { id: string }) {
             ≋
           </span>
           <div>
-            <h3 id={`${id}-input-title`}>Your project request</h3>
+            <h3 id={`${id}-input-title`}>Your Quotation : Our Examination</h3>
             <p>One free analysis. No account required.</p>
           </div>
         </div>
@@ -759,18 +781,6 @@ function PromptInputPanel({ id }: { id: string }) {
           <div className="quality-text-action-buttons">
             <button
               type="button"
-              className={`quality-mic-button${isListening ? " listening" : ""}`}
-              onClick={() => void toggleVoiceInput()}
-              disabled={isReadingFile || isSubmitting}
-              aria-label={
-                isListening ? "Stop voice recording" : "Start voice input"
-              }
-              title={isListening ? "Stop and transcribe" : "Voice input"}
-            >
-              {isListening ? <Square size={16} /> : <Mic size={17} />}
-            </button>
-            <button
-              type="button"
               className="quality-clear-button"
               onClick={clearPrompt}
               disabled={
@@ -788,8 +798,8 @@ function PromptInputPanel({ id }: { id: string }) {
             <label className="quality-field-label" htmlFor={fileInputId}>
               Upload a file
             </label>
-            <p className="quality-source-help">
-              PDF or DOCX · up to 10 MB · extracted locally
+            <p className="quality-source-help quality-file-help">
+              PDF or DOCX · up to 10 MB
             </p>
             <div className="quality-upload-control">
               <label
@@ -854,10 +864,10 @@ function PromptInputPanel({ id }: { id: string }) {
             <label className="quality-field-label" htmlFor={voiceInputId}>
               Upload voice recording
             </label>
-            <p className="quality-source-help">
-              MP3, WAV, M4A, OGG, FLAC, AAC or WebM · up to 25 MB
+            <p className="quality-source-help quality-audio-help">
+              MP3, WAV or M4A · Max 25MB
             </p>
-            <div className="quality-upload-control">
+            <div className="quality-upload-control quality-audio-upload-control">
               <label
                 className="button secondary quality-upload-button"
                 htmlFor={voiceInputId}
@@ -873,6 +883,18 @@ function PromptInputPanel({ id }: { id: string }) {
                 disabled={isReadingFile || isSubmitting}
                 aria-label="Upload a voice recording"
               />
+              <button
+                type="button"
+                className={`quality-mic-button${isListening ? " listening" : ""}`}
+                onClick={() => void toggleVoiceInput()}
+                disabled={isReadingFile || isSubmitting}
+                aria-label={
+                  isListening ? "Stop voice recording" : "Start voice input"
+                }
+                title={isListening ? "Stop and transcribe" : "Voice input"}
+              >
+                {isListening ? <Square size={16} /> : <Mic size={17} />}
+              </button>
             </div>
           </div>
         </div>
@@ -916,12 +938,6 @@ function PromptInputPanel({ id }: { id: string }) {
           </ul>
         ) : null}
         <div className="quality-submit-row">
-          {isSubmitting ? (
-            <p className="quality-analysis-status" role="status">
-              Analysis is in progress. Keep this page open while the request is
-              processed.
-            </p>
-          ) : null}
           <button
             ref={submitButton}
             className="button primary quality-submit-button"
@@ -929,9 +945,12 @@ function PromptInputPanel({ id }: { id: string }) {
             onClick={submitReport}
             disabled={isReadingFile || isSubmitting}
           >
-            {isSubmitting ? "Analyzing…" : "Analyze Request"}
+            Analyze Request
           </button>
         </div>
+        {isSubmitting ? (
+          <AnalysisLoadingAnimation />
+        ) : null}
       </section>
     </div>
   );

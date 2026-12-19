@@ -154,6 +154,16 @@
   flex-direction: column;
   gap: 8px;
 }
+.report-answers-form.analysis-loading-container {
+  position: relative;
+  min-height: clamp(360px, 60vh, 640px);
+  padding: 0;
+  overflow: hidden;
+}
+.report-answers-form.analysis-loading-container
+  > :not(.analysis-loading-view) {
+  display: none;
+}
 .report-answers-form label {
   color: var(--text);
   font-size: 0.9rem;

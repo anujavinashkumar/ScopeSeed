@@ -57,6 +57,16 @@
   padding: 20px;
   box-shadow: var(--shadow);
 }
+.request-composer.analysis-loading-container {
+  position: relative;
+  min-height: clamp(360px, 60vh, 640px);
+  padding: 0;
+  overflow: hidden;
+}
+.request-composer.analysis-loading-container
+  > :not(.analysis-loading-view) {
+  display: none;
+}
 .composer-label-row {
   display: flex;
   align-items: center;

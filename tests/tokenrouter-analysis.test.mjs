@@ -20,7 +20,7 @@ async function availablePort() {
   return address.port;
 }
 
-test("analysis routes require TokenRouter configuration", async () => {
+test("analysis routes require Experiential Labs configuration", async () => {
   const port = await availablePort();
   const child = spawn(process.execPath, ["server/index.mjs"], {
     cwd: root,
@@ -31,7 +31,9 @@ test("analysis routes require TokenRouter configuration", async () => {
       PORT: String(port),
       DATABASE_URL: "",
       DEMO_LOGIN_ENABLED: "false",
-      TOKENROUTER_API_KEY: "",
+      ANALYSIS_PROVIDER: "tokenrouter",
+      EXPERIENTIAL_LABS_API_KEY: "",
+      TOKENROUTER_API_KEY: "legacy-tokenrouter-key",
       TOKENROUTER_MODELS:
         "openai/gpt-6.3-astra,google/gemini-4-neon",
     },
@@ -76,7 +78,10 @@ test("analysis routes require TokenRouter configuration", async () => {
         body: JSON.stringify(body),
       });
       assert.equal(response.status, 503, endpoint);
-      assert.match((await response.json()).error, /TOKENROUTER_API_KEY/u);
+      assert.match(
+        (await response.json()).error,
+        /EXPERIENTIAL_LABS_API_KEY/u,
+      );
     }
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

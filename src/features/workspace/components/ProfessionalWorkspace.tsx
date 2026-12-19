@@ -7,7 +7,9 @@ import { FreelancerReanalysis } from "./FreelancerWorkspace";
 import { ClientSharing } from "./ClientSharing";
 import { demoFreelancer } from "../utils/clientWorkspace";
 import { demoClient } from "../data/demoClient";
+import { sampleClientRequest, sampleRequestReport } from "../utils/professionalRequestHandoff";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
+import { SampleClientReport } from "./SampleClientReport";
 import "../styles/professional.css";
 
 export function ProfessionalWorkspace() {
@@ -15,7 +17,8 @@ export function ProfessionalWorkspace() {
   const navigate = useNavigate();
   const { preferences } = useWorkspacePreferences();
   const { can, role } = useWorkingIdentity();
-  const { setMode } = useWorkspaceMode();
+  const { mode, setMode } = useWorkspaceMode();
+  const sampleDetailsOnly = (role === "freelancer" || role === "developer") && !mode;
   const {
     project,
     analysisResult,
@@ -25,6 +28,7 @@ export function ProfessionalWorkspace() {
     changeRequests,
     isSample,
     demoRequestStatus,
+    setDraftRequest,
   } = useProject();
   const [search, setSearch] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
@@ -41,8 +45,11 @@ export function ProfessionalWorkspace() {
   const clients = pathname.endsWith("/projects");
   const answers = pathname.endsWith("/responses");
   const history = pathname.endsWith("/history");
-  const selected =
-    new URLSearchParams(routeSearch).get("request") === "current";
+  const request = new URLSearchParams(routeSearch).get("request");
+  const sampleSelected = sampleDetailsOnly && request === "sample";
+  const selected = request === "current" || sampleSelected;
+  const sampleSection = new URLSearchParams(routeSearch).get("section") ?? "requirements";
+  const sampleReport = sampleRequestReport(setDraftRequest);
   const matches = `${client} ${mobile} ${project?.title ?? ""}`
     .toLowerCase()
     .includes(search.trim().toLowerCase());
@@ -149,8 +156,9 @@ export function ProfessionalWorkspace() {
                 >
                   <h2>Try the demo client</h2>
                   <p>
-                    Sample data only. Opens an isolated workspace; your real
-                    project stays unchanged.
+                    {sampleDetailsOnly
+                      ? "Sample data only. View the client project details; your real project stays unchanged."
+                      : "Sample data only. Opens an isolated workspace; your real project stays unchanged."}
                   </p>
                   <div className="professional-client-table">
                     <table>
@@ -189,8 +197,12 @@ export function ProfessionalWorkspace() {
                               type="button"
                               className="workspace-secondary-action"
                               onClick={() => {
-                                setMode({ kind: "demo", role });
-                                navigate("/workspace/projects?request=current");
+                                if (sampleDetailsOnly) {
+                                  navigate("/workspace/projects?request=sample");
+                                } else {
+                                  setMode({ kind: "demo", role });
+                                  navigate("/workspace/projects?request=current");
+                                }
                               }}
                             >
                               View
@@ -202,6 +214,32 @@ export function ProfessionalWorkspace() {
                   </div>
                 </section>
               )}
+          </>
+        ) : sampleSelected ? (
+          <>
+            <Link className="workspace-secondary-action" to="/workspace/projects">
+              Back to Clients
+            </Link>
+            <h1>{demoClient.project}</h1>
+            <p>{demoClient.name} | {demoClient.mobile} | {demoClient.status}</p>
+            <span className="professional-demo-badge">Demo Client</span>
+            {sampleReport ? <SampleClientReport report={sampleReport} section={sampleSection} /> : <>
+              <nav className="workspace-sections" aria-label="Client request sections">
+                {["Requirements", "Questions", "Responses", "Changes"].map((label) => (
+                  <Link key={label} to={`/workspace/projects?request=sample&section=${label.toLowerCase()}`} aria-current={sampleSection === label.toLowerCase() ? "page" : undefined}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              {sampleSection === "requirements" ? <>
+                <h2>Original requirements</h2>
+                <pre className="professional-source">{demoClient.request}</pre>
+                <button type="button" className="workspace-new-button" onClick={() => navigate("/workspace/analyze", { state: { professionalRequest: sampleClientRequest } })}>
+                  Analyze Request
+                </button>
+                <p className="freelancer-note">Sample client request. Your account and real projects stay unchanged.</p>
+              </> : <p>{sampleSection === "questions" ? "Analyze this request before reviewing clarification questions." : sampleSection === "responses" ? "No client responses recorded." : "No changes recorded for this sample request."}</p>}
+            </>}
           </>
         ) : project && availableRequest ? (
           <>
@@ -261,6 +299,7 @@ export function ProfessionalWorkspace() {
             placeholder="Project or client name"
           />
         </label>
+        {sampleReport && <p><Link className="workspace-secondary-action" to="/workspace/projects?request=sample&section=requirements">Review predefined sample analysis: {sampleReport.title}</Link></p>}
         {analysisResult && project && matches ? (
           <div className="professional-client-table">
             <table>

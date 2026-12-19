@@ -304,3 +304,122 @@
 .workspace-app .workspace-eyebrow {
   color: var(--primary);
 }
+
+:is(.workspace-role-freelancer, .workspace-role-developer) .workspace-account-dialog .workspace-drawer-sheet {
+  min-height: 0;
+}
+
+.prompt-history-panel {
+  margin-top: 20px;
+}
+.prompt-history-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.prompt-history-heading p,
+.prompt-history-empty {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: var(--font-supporting);
+}
+.prompt-history-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--primary);
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.prompt-history-download:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.prompt-history-list {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.prompt-history-entry {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 14px;
+}
+.prompt-history-entry time {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.prompt-history-entry p {
+  margin: 8px 0 0;
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prompt-history-output {
+  margin-top: 12px;
+  color: var(--body);
+}
+.prompt-history-output summary {
+  color: var(--primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+.prompt-history-output section {
+  margin-top: 12px;
+}
+.prompt-history-output h3 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+.prompt-history-output ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.prompt-history-output li + li {
+  margin-top: 8px;
+}
+@media (max-width: 560px) {
+  .prompt-history-heading {
+    flex-direction: column;
+  }
+  .prompt-history-download {
+    width: 100%;
+  }
+}
+
+/* Authenticated profile popup only; sample-mode menus and drawers are unchanged. */
+.workspace-app:has(.workspace-profile:not([data-mode-label])) #workspace-profile-menu:has(.workspace-logout) {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 32px));
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 32px);
+  flex: none;
+  align-self: center;
+  top: 50%;
+  bottom: auto;
+  margin-block: 0;
+  translate: 0 -50%;
+  overflow-y: auto;
+}
+.workspace-app:has(.workspace-profile:not([data-mode-label])) #workspace-profile-menu:has(.workspace-logout) > .workspace-drawer-sheet {
+  height: auto;
+  min-height: 0;
+  flex: none;
+  align-self: start;
+  padding-bottom: 16px;
+}

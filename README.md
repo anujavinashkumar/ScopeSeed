@@ -14,12 +14,11 @@ Developed by Team CodeEncoders for the Project Brief Review hackathon challenge.
 npm ci
 ```
 
-Request analysis uses TokenRouter. Set `TOKENROUTER_API_KEY` in your Windows
-user environment or local `.env` file. The app tries
-`openai/gpt-6.3-astra` first, then `google/gemini-4-neon` if the first model
-fails or does not respond within 60 seconds. Configure the order with
-`TOKENROUTER_MODELS` and the timeout with `TOKENROUTER_REQUEST_TIMEOUT_MS`.
-The key is only used by the server.
+Request analysis uses Experiential Labs with `gpt-6-luna` by default. Set
+`EXPERIENTIAL_LABS_API_KEY` in your Windows user environment or local `.env`
+file; the key is only used by the server. Configure the model and endpoint with
+`EXPERIENTIAL_LABS_MODEL` and `EXPERIENTIAL_LABS_BASE_URL`. Request analysis
+always uses Experiential Labs.
 
 ```sh
 npm start
@@ -27,7 +26,7 @@ npm start
 
 The local Node server and Vite frontend start together. Use the URL printed by
 Vite. The server provides authentication, source-processing, and
-TokenRouter-backed request analysis.
+Experiential Labs-backed request analysis.
 
 SMS sign-in requires credentials for the selected `OTP_SMS_PROVIDER`. The
 default `textbee` provider needs `TEXTBEE_API_KEY` and `TEXTBEE_DEVICE_ID`;
@@ -37,8 +36,8 @@ the app still starts, but SMS sign-in is unavailable.
 
 ## Run with Docker Compose
 
-Install Docker Desktop and set `TOKENROUTER_API_KEY` in your environment or
-local `.env` file. Nginx reads the container's DNS resolver at startup, so the
+Install Docker Desktop and set `EXPERIENTIAL_LABS_API_KEY` in your environment
+or local `.env` file. Nginx reads the container's DNS resolver at startup, so the
 API service can resolve in Docker and hosted container environments. From the
 repository root, start the complete app with:
 
@@ -55,15 +54,14 @@ For a public deployment, set `APP_ORIGIN` in `.env` to the exact public origin,
 such as `https://your-domain.example`. Set `APP_PORT` to the host port used by
 your reverse proxy if it is not `8080`. Terminate HTTPS at your hosting
 platform or reverse proxy. Set these values in your environment or optional
-`.env` file. The API container receives the TokenRouter key at runtime; it is
+`.env` file. The API container receives the Experiential Labs key at runtime; it is
 not included in the Docker image.
 
 ## Deploy on Render
 
 The default Docker image runs the frontend and application server together in
 one Node service. Deploy the root `Dockerfile` with Docker Command left blank.
-Set `TOKENROUTER_API_KEY` in the service environment to enable analysis. The
-first model is tried for up to 60 seconds before the second is used.
+Set `EXPERIENTIAL_LABS_API_KEY` in the service environment to enable analysis.
 Use `/health` as the health check path. The server listens on Render's
 `PORT` on `0.0.0.0`.
 The allowed origin defaults to `RENDER_EXTERNAL_URL`; for a custom domain,
@@ -97,12 +95,19 @@ npm run preview
 - React, TypeScript, Vite, and React Router DOM power the frontend.
 - Existing project, preference and appearance contexts for session-only state.
 - Predefined example data for frontend demonstrations.
-- Authentication and source-processing APIs, plus TokenRouter-backed request
-  analysis with ordered model fallback.
+- Authentication and source-processing APIs, plus Experiential Labs-backed
+  request analysis.
+- Global frontend and API error handlers provide recovery messages without
+  exposing unexpected server details.
 - Native PWA manifest, icons and a lightweight service worker.
 
-Backend persistence and cross-device synchronization are not implemented.
-Project requests and edited documents remain in active browser session memory.
+Authenticated homepage prompts and their generated analysis are stored in the
+account's prompt history. The dashboard shows each analysis and its
+explanations, and the PDF download includes the prompt, output, and an
+explanation example. Other project edits remain in active browser session
+memory and are not synced across devices. Without PostgreSQL, local auth and
+prompt history use process-memory storage and are lost when the server
+restarts.
 
 ## Privacy
 
@@ -112,5 +117,8 @@ If the first model fails or times out, the request is sent to the second model.
 Answers submitted from a report are sent with the original prompt for another
 analysis. The API key remains on the server and is not sent to the browser. The
 service worker does not cache project requests or analysis responses.
-Appearance and preferences may use sessionStorage; project drafts remain in
-React state.
+appearance and preferences may use sessionStorage; project drafts remain in
+React state. Submitted homepage prompts and their generated analyses from
+signed-in users are stored in the account's prompt history and can be
+downloaded from the workspace dashboard as a PDF. Timestamps are stored by the
+server and displayed in India Standard Time.

@@ -6,6 +6,7 @@ import { App } from "./app/App";
 import {
   ConnectivityNotice,
   FrontendErrorBoundary,
+  UnhandledErrorNotice,
 } from "./shared/components/FrontendFeedback";
 import { PreferencesProvider } from "./shared/context/PreferencesContext";
 import { ProjectProvider } from "./shared/context/ProjectContext";
@@ -17,19 +18,20 @@ import "./shared/styles/reliability.css";
 import "./features/public/styles/public-navigation.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <PreferencesProvider>
-        <ProjectProvider>
-          <PWAProvider>
-            <BrowserRouter>
-              <ConnectivityNotice />
-              <FrontendErrorBoundary>
+    <FrontendErrorBoundary>
+      <ThemeProvider>
+        <PreferencesProvider>
+          <ProjectProvider>
+            <PWAProvider>
+              <BrowserRouter>
+                <ConnectivityNotice />
+                <UnhandledErrorNotice />
                 <App />
-              </FrontendErrorBoundary>
-            </BrowserRouter>
-          </PWAProvider>
-        </ProjectProvider>
-      </PreferencesProvider>
-    </ThemeProvider>
+              </BrowserRouter>
+            </PWAProvider>
+          </ProjectProvider>
+        </PreferencesProvider>
+      </ThemeProvider>
+    </FrontendErrorBoundary>
   </React.StrictMode>,
 );

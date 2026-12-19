@@ -130,7 +130,7 @@ export type PromptAnalysis = {
   original_request: string;
   goal: string;
   readiness: Readiness;
-  prompt_score: PromptScore;
+  prompt_score: PromptScore | null;
   counts: {
     confirmed: number;
     unclear: number;
@@ -202,17 +202,18 @@ export function isPromptAnalysis(
 
   const promptScore = value.prompt_score;
   if (
-    !isRecord(promptScore) ||
-    !["clarity", "completeness", "specificity"].every((key) => {
-      const score = promptScore[key];
-      return (
-        typeof score === "number" &&
-        Number.isInteger(score) &&
-        score >= 0 &&
-        score <= 100
-      );
-    }) ||
-    !isNonEmptyString(promptScore.feedback)
+    promptScore !== null &&
+    (!isRecord(promptScore) ||
+      !["clarity", "completeness", "specificity"].every((key) => {
+        const score = promptScore[key];
+        return (
+          typeof score === "number" &&
+          Number.isInteger(score) &&
+          score >= 0 &&
+          score <= 100
+        );
+      }) ||
+      !isNonEmptyString(promptScore.feedback))
   ) {
     return false;
   }

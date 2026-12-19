@@ -1,13 +1,11 @@
 import { Link } from "react-router-dom";
 import type { CSSProperties } from "react";
-import {
-  ArrowRight,
-  Check,
-  CircleDashed,
-  FileText,
-  FolderPlus,
-  Sparkles,
-} from "lucide-react";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import Check from "lucide-react/icons/check";
+import CircleDashed from "lucide-react/icons/circle-dashed";
+import FileText from "lucide-react/icons/file-text";
+import FolderPlus from "lucide-react/icons/folder-plus";
+import Sparkles from "lucide-react/icons/sparkles";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";

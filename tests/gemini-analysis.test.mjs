@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ANALYSIS_PROVIDER,
   analyzePromptWithProviders,
   analyzePromptWithGemini,
   GEMINI_MODEL,
@@ -125,6 +126,66 @@ const modelAnalysis = {
     {
       decision: "Implementation details",
       default: "The developer chooses appropriate tools.",
+    },
+  ],
+};
+const modelClassification = {
+  confirmed: [
+    {
+      id: "booking-site",
+      title: "Build a booking website",
+      detail: "The requested deliverable is a booking website.",
+      evidence: [
+        {
+          source: "request",
+          quote: "Please build a booking website.",
+          occurrence: 1,
+        },
+      ],
+    },
+  ],
+  unclear: [
+    {
+      id: "delivery-timing",
+      title: "Delivery timing",
+      detail: "June lacks a year, and ASAP has no measurable target.",
+      evidence: [
+        { source: "request", quote: "ideally ASAP.", occurrence: 1 },
+        {
+          source: "answer",
+          answer_id: "answer-1",
+          quote: "June 15.",
+          occurrence: 1,
+        },
+      ],
+    },
+  ],
+  missing: [
+    {
+      id: "project-budget",
+      title: "Project budget",
+      detail: "A budget is needed to verify the proposed project scope.",
+      evidence: [],
+    },
+  ],
+  questions: [
+    {
+      id: "delivery-year",
+      finding_ids: ["delivery-timing"],
+      question: "Which year should the June launch date use?",
+      required: true,
+      priority: "high",
+      options: [],
+      condition: null,
+    },
+    {
+      id: "budget-needed",
+      finding_ids: ["project-budget"],
+      question: "What budget should be used for planning?",
+      required: false,
+      priority: "medium",
+      options: ["Provide a range", "Developer can choose"],
+      condition: null,
     },
   ],
 };
@@ -272,7 +333,7 @@ test("conditional, conflict, and exclusion metadata require verified source quot
   );
 });
 
-test("Gemini receives the build-brief prompt and both input sources", async () => {
+test("Gemini receives the requirements prompt and both input sources", async () => {
   let requestUrl;
   let requestOptions;
   const analysis = await analyzePromptWithGemini(input, {
@@ -306,7 +367,7 @@ test("Gemini receives the build-brief prompt and both input sources", async () =
   assert.equal(request.response_format.schema.type, "object");
   assert.equal(request.store, false);
   assert.match(request.system_instruction, /You are ScopeSeed/u);
-  assert.match(request.system_instruction, /Return only JSON/u);
+  assert.match(request.system_instruction, /Return JSON only/u);
   assert.ok(!request.system_instruction.includes("{{USER_REQUEST}}"));
   assert.ok(!request.system_instruction.includes("{{CLARIFICATION_ANSWERS}}"));
   assert.deepEqual(JSON.parse(request.input), {
@@ -344,6 +405,7 @@ test("analysis uses TokenRouter Chat Completions with the configured model", asy
   let requestOptions;
   const result = await analyzePromptWithProviders(input, {
     clarificationAnswers,
+    analysisProvider: "tokenrouter",
     tokenRouterApiKey: "test-tokenrouter-key",
     tokenRouterBaseUrl: "https://api.tokenrouter.com/v1/",
     tokenRouterModels: ["google/gemini-4-neon"],
@@ -393,6 +455,7 @@ test("analysis tries TokenRouter models in order and does not use direct provide
   const requests = [];
   const result = await analyzePromptWithProviders(input, {
     clarificationAnswers,
+    analysisProvider: "tokenrouter",
     tokenRouterApiKey: "test-tokenrouter-key",
     tokenRouterModels: ["first-model", "second-model", "third-model"],
     openAIApiKey: "test-openai-key",
@@ -435,6 +498,7 @@ test("TokenRouter tries the second model when the first request times out", asyn
   const requestedModels = [];
   const result = await analyzePromptWithProviders(input, {
     clarificationAnswers,
+    analysisProvider: "tokenrouter",
     tokenRouterApiKey: "test-tokenrouter-key",
     tokenRouterModels: [
       "openai/gpt-6.3-astra",
@@ -470,6 +534,7 @@ test("TokenRouter failures do not fall through to direct providers", async () =>
   const requests = [];
   await assert.rejects(
     analyzePromptWithProviders(input, {
+      analysisProvider: "tokenrouter",
       tokenRouterApiKey: "test-tokenrouter-key",
       tokenRouterModels: ["first-model", "second-model"],
       openAIApiKey: "test-openai-key",
@@ -495,10 +560,12 @@ test("TokenRouter failures do not fall through to direct providers", async () =>
   );
 });
 
-test("TokenRouter is the default and is required before direct APIs are attempted", async () => {
+test("Experiential Labs is the default and is required before other APIs are attempted", async () => {
   let requests = 0;
+  assert.equal(ANALYSIS_PROVIDER, "experientiallabs");
   await assert.rejects(
     analyzePromptWithProviders(input, {
+      experientialLabsApiKey: "",
       tokenRouterApiKey: "",
       openAIApiKey: "test-openai-key",
       geminiApiKey: "test-gemini-key",
@@ -507,14 +574,133 @@ test("TokenRouter is the default and is required before direct APIs are attempte
         throw new Error("Unexpected request.");
       },
     }),
-    /TokenRouter is the selected analysis provider.*TOKENROUTER_API_KEY/u,
+    /Experiential Labs is the selected analysis provider.*EXPERIENTIAL_LABS_API_KEY/u,
   );
   assert.equal(requests, 0);
+});
+
+test("analysis uses Experiential Labs Chat Completions with the configured model and prompt", async () => {
+  let requestUrl;
+  let requestOptions;
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    experientialLabsApiKey: "xpl-test-key",
+    experientialLabsBaseUrl: "https://api.experientiallabs.ai/v1/",
+    experientialLabsModel: "gpt-6-luna",
+    fetchImpl: async (url, options) => {
+      requestUrl = url;
+      requestOptions = options;
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            { message: { content: JSON.stringify(modelClassification) } },
+          ],
+        }),
+      };
+    },
+  });
+
+  const request = JSON.parse(requestOptions.body);
+  assert.equal(result.provider, "experientiallabs");
+  assert.equal(result.model, "gpt-6-luna");
+  assert.equal(result.analysis.original_request, input);
+  assert.equal(result.analysis.goal, "Build a booking website");
+  assert.equal(result.analysis.readiness, "needs_answers");
+  assert.equal(result.analysis.prompt_score, null);
+  assert.deepEqual(result.analysis.counts, {
+    confirmed: 1,
+    unclear: 1,
+    missing: 1,
+  });
+  assert.deepEqual(result.analysis.confirmed[0], {
+    ...modelClassification.confirmed[0],
+    evidenceQuote: "Please build a booking website.",
+  });
+  assert.deepEqual(result.analysis.unclear[0], {
+    ...modelClassification.unclear[0],
+    evidenceQuote: "ideally ASAP.",
+    question_ids: ["delivery-year"],
+  });
+  assert.deepEqual(result.analysis.missing[0], {
+    ...modelClassification.missing[0],
+    evidenceQuote: "",
+    question_ids: ["budget-needed"],
+  });
+  assert.deepEqual(result.analysis.questions, modelClassification.questions);
+  assert.deepEqual(result.analysis.brief, [
+    {
+      label: "Build a booking website",
+      value: "The requested deliverable is a booking website.",
+      finding_ids: ["booking-site"],
+      question_ids: [],
+    },
+  ]);
+  assert.deepEqual(result.analysis.deliverables, []);
+  assert.equal(
+    requestUrl,
+    "https://api.experientiallabs.ai/v1/chat/completions",
+  );
+  assert.equal(requestOptions.headers.authorization, "Bearer xpl-test-key");
+  assert.equal(request.model, "gpt-6-luna");
+  assert.deepEqual(request.messages.map(({ role }) => role), [
+    "system",
+    "user",
+  ]);
+  assert.match(request.messages[0].content, /You are ScopeSeed/u);
+  assert.match(request.messages[0].content, /Return JSON only/u);
+  assert.equal(request.response_format.type, "json_object");
+  assert.deepEqual(JSON.parse(request.messages[1].content), {
+    original_request: input,
+    clarification_answers: clarificationAnswers,
+  });
+});
+
+test("Experiential Labs rejects fabricated or mislinked compact classifications", async () => {
+  const invalid = structuredClone(modelClassification);
+  invalid.confirmed[0].evidence[0].quote = "Build an app.";
+
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      experientialLabsApiKey: "xpl-test-key",
+      fetchImpl: async () => ({
+        ok: true,
+        json: async () => ({
+          choices: [
+            { message: { content: JSON.stringify(invalid) } },
+          ],
+        }),
+      }),
+    }),
+    /evidence that does not match/u,
+  );
+});
+
+test("Experiential Labs provider errors redact the configured API key", async () => {
+  await assert.rejects(
+    analyzePromptWithProviders(input, {
+      experientialLabsApiKey: "xpl-test-secret",
+      fetchImpl: async () => ({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          error: { message: "Failed using xpl-test-secret." },
+        }),
+      }),
+    }),
+    (error) => {
+      assert.match(error.message, /Experiential Labs failed/u);
+      assert.ok(!error.message.includes("xpl-test-secret"));
+      assert.match(error.message, /\[redacted API key\]/u);
+      return true;
+    },
+  );
 });
 
 test("TokenRouter provider errors redact the configured API key", async () => {
   await assert.rejects(
     analyzePromptWithProviders(input, {
+      analysisProvider: "tokenrouter",
       tokenRouterApiKey: "test-tokenrouter-secret",
       tokenRouterModels: ["only-model"],
       fetchImpl: async () => ({
