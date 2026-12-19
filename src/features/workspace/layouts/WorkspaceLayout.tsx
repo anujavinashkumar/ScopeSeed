@@ -1,5 +1,5 @@
 import { AppearanceSelect } from "../../../shared/components/AppearanceSelect";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -7,22 +7,22 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import ChevronLeft from "lucide-react/icons/chevron-left";
-import ChevronRight from "lucide-react/icons/chevron-right";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import UserRound from "lucide-react/icons/user-round";
-import Monitor from "lucide-react/icons/monitor";
-import Moon from "lucide-react/icons/moon";
-import Sun from "lucide-react/icons/sun";
-import X from "lucide-react/icons/x";
+import { ChevronLeft, ChevronRight, ArrowLeft, UserRound, Monitor, Moon, Sun, X } from "lucide-react";
+
+
+
+
+
+
+
 import { RoutePending } from "../../../shared/components/RoutePending";
 import { Logo } from "../../../shared/components/shared";
-import { IndividualWorkspace } from "../components/IndividualWorkspace";
-import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
-import { PromptHistoryPanel } from "../components/PromptHistoryPanel";
-import { ProfessionalWorkspace, ProfessionalRequestContext, ProfessionalReportActions } from "../components/ProfessionalWorkspace";
+const IndividualWorkspace = lazy(() => import("../components/IndividualWorkspace").then(m => ({ default: m.IndividualWorkspace })));
+const DeveloperWorkspace = lazy(() => import("../components/DeveloperWorkspace").then(m => ({ default: m.DeveloperWorkspace })));
+const PromptHistoryPanel = lazy(() => import("../components/PromptHistoryPanel").then(m => ({ default: m.PromptHistoryPanel })));
+import { ProfessionalWorkspace, ProfessionalRequestContext } from "../components/ProfessionalWorkspace";
 import { presentationRole, presentationRoleName, presentationRoles } from "../config/presentationRoles";
-import { ClientWorkspace } from "../components/ClientWorkspace";
+const ClientWorkspace = lazy(() => import("../components/ClientWorkspace").then(m => ({ default: m.ClientWorkspace })));
 import { useTheme } from "../../../shared/context/ThemeContext";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
 import { useProject } from "../../../shared/context/ProjectContext";
@@ -30,6 +30,7 @@ import {
   navigationForRole,
   navigationItemActive,
 } from "../config/workspaceNavigation";
+import { demoFreelancer } from "../utils/clientWorkspace";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 import type { CSSProperties, ReactNode } from "react";
@@ -43,10 +44,10 @@ const titles: Record<string, string> = {
   "/workspace": "Workspace Overview",
   "/workspace/new": "New Project",
   "/workspace/analyze": "Analyze Request",
-  "/workspace/requirements": "Review Requirements",
+  "/workspace/requirements": "Analysis",
   "/workspace/brief": "Project Brief",
   "/workspace/deliverables": "Deliverables",
-  "/workspace/questions": "Client Questions",
+  "/workspace/questions": "Questions",
   "/workspace/review": "Review and Copy",
   "/workspace/settings": "Settings",
   "/workspace/changes": "Change Requests",
@@ -212,6 +213,9 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
           <div>
             <strong>Demo Account</strong>
             <span>{roleName} · Demo</span>
+            {["freelancer", "developer"].includes(role) && (
+              <span>Developer Code : {authUser?.phoneNumber || demoFreelancer.mobileNumber}</span>
+            )}
           </div>
         </div>
       );
@@ -223,6 +227,9 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
           <div>
             <strong>{authUser.name}</strong>
             <span>{role === "client" || professional ? roleName : `${roleName} · ID: ${authUser.id}`}</span>
+            {["freelancer", "developer"].includes(role) && (
+              <span>Developer Code : {authUser.phoneNumber || "Not provided"}</span>
+            )}
           </div>
         </div>
       );
@@ -356,8 +363,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
           {identityStatus === "ready" && (
             <>
               {professional && <ProfessionalRequestContext />}
-              {professional && location.pathname === "/workspace/requirements" && <ProfessionalReportActions />}
-              {sections.length > 1 && location.pathname !== "/workspace" && !(professional && (activeItem?.label === "Clients" || location.pathname === "/workspace/history")) && (
+              {!professional && !["/workspace/requirements", "/workspace/questions", "/workspace/brief", "/workspace/deliverables", "/workspace/review"].includes(location.pathname) && sections.length > 1 && location.pathname !== "/workspace" && !(professional && (activeItem?.label === "Clients" || location.pathname === "/workspace/history")) && (
                 <nav
                   className="workspace-sections"
                   aria-label={`${activeItem?.label} sections`}
@@ -370,7 +376,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                 </nav>
               )}
               <Suspense fallback={<RoutePending />}>
-                {role !== "general" && role !== "client" && ["/workspace", "/workspace/projects", "/workspace/responses", "/workspace/history"].includes(location.pathname) ? (
+                {role !== "general" && role !== "client" && ["/workspace", "/workspace/projects", "/workspace/history"].includes(location.pathname) ? (
                   <ProfessionalWorkspace />
                 ) : role === "general" ? (
                   <IndividualWorkspace>
@@ -409,7 +415,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
                 <WorkspacePageEffects role={role} />
               </Suspense>
               {authUser && !mode && location.pathname === "/workspace" && (
-                <PromptHistoryPanel />
+                <Suspense fallback={<RoutePending />}><PromptHistoryPanel /></Suspense>
               )}
             </>
           )}

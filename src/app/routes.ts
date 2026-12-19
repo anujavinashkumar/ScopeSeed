@@ -8,6 +8,7 @@ export const routes = {
   report: { href: "/report", title: "Prompt report" },
   login: { href: "/login", title: "Sign in" },
   register: { href: "/register", title: "Create account" },
+  resetPassword: { href: "/reset-password", title: "Reset password" },
   privacy: { href: "/help#privacy" },
   start: { href: "/workspace", planned: "/workspace" },
   workspace: {

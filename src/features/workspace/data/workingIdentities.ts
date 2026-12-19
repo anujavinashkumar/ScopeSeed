@@ -1,8 +1,8 @@
-import BriefcaseBusiness from "lucide-react/icons/briefcase-business";
-import Building2 from "lucide-react/icons/building-2";
-import Code2 from "lucide-react/icons/code-xml";
-import MessageCircle from "lucide-react/icons/message-circle";
-import Compass from "lucide-react/icons/compass";
+import { BriefcaseBusiness, Building2, Code2, MessageCircle, Compass } from "lucide-react";
+
+
+
+
 import type { LucideIcon } from "lucide-react";
 import type { WorkingIdentity } from "../../../shared/types/preferences";
 

@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import Accessibility from "lucide-react/icons/accessibility";
-import Download from "lucide-react/icons/download";
-import Monitor from "lucide-react/icons/monitor";
-import Moon from "lucide-react/icons/moon";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
-import ShieldCheck from "lucide-react/icons/shield-check";
-import Sun from "lucide-react/icons/sun";
-import Trash2 from "lucide-react/icons/trash-2";
-import Wifi from "lucide-react/icons/wifi";
-import WifiOff from "lucide-react/icons/wifi-off";
+import { Accessibility, Download, Monitor, Moon, RotateCcw, ShieldCheck, Sun, Trash2, Wifi, WifiOff } from "lucide-react";
+
+
+
+
+
+
+
+
+
 import { useTheme } from "../../../shared/context/ThemeContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import { useProject } from "../../../shared/context/ProjectContext";

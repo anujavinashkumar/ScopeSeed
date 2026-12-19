@@ -1,15 +1,15 @@
 import { MicInput, MicTextarea } from "../components/MicField";
 import { ClientSharing } from "../components/ClientSharing";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Clipboard from "lucide-react/icons/clipboard";
-import Pencil from "lucide-react/icons/pencil";
-import Plus from "lucide-react/icons/plus";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
-import Trash2 from "lucide-react/icons/trash-2";
-import X from "lucide-react/icons/x";
+import { ArrowLeft, ArrowRight, Clipboard, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+
+
+
+
+
+
+
 import {
   type Finding,
 } from "../../../shared/data/projectExamples";
@@ -34,11 +34,14 @@ type QuestionFilter =
   | "low"
   | "unassigned";
 
+import { SampleConversationContext } from "../utils/reportNavigation";
+
 export function ClientQuestions() {
+  const conversation = useContext(SampleConversationContext);
   const { role, config, can } = useWorkingIdentity();
   const canCreateQuestions = can("createClarificationQuestions");
   const canRecordProjectQuestion = can("recordProjectQuestion");
-  const canAnswerQuestions = can("answerClarificationQuestions");
+  const canAnswerQuestions = can("answerClarificationQuestions") && (!conversation || conversation.responsesVisible);
   const {
     analysisResult,
     isSample,
@@ -248,22 +251,18 @@ export function ClientQuestions() {
     ].join("\n");
   }
 
+  if (!analysisResult) return <section><h1>Analyze a request first</h1><Link to="/workspace/analyze">Analyze Request</Link></section>;
+
   return (
     <div className="client-questions-page">
       <ReportNavigation />
-      {can("editOwnRequest") && <FreelancerReanalysis />}
-      <ol className="questions-workflow" aria-label="Project workflow">
-        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
-          <li key={stage}>{stage}</li>
-        ))}
-      </ol>
 
       <header className="questions-heading">
         <div>
           <span className="workspace-eyebrow">
             {isSample ? "Sample project" : "Project questions"}
           </span>
-          <h1>Ask the right questions before building.</h1>
+          <h1>Questions and client responses</h1>
           <p>Resolve uncertainty before committing to project scope.</p>
           <p className="role-page-guidance">{config.pageGuidance.questions}</p>
         </div>
@@ -299,7 +298,7 @@ export function ClientQuestions() {
       </section>
 
       <div className="questions-toolbar">
-        {canCreateQuestions && <ClientSharing />}
+        {canCreateQuestions && <ClientSharing onResponsesShown={id => { setFilter("all"); setSearch(""); if (id) { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`client-response-${id}`)?.focus()); } }} />}
         {canCreateQuestions || canRecordProjectQuestion ? (
           <button type="button" onClick={openAdd}>
             <Plus size={16} aria-hidden="true" />
@@ -325,7 +324,7 @@ export function ClientQuestions() {
         </button>
         <Link to="/workspace/brief">
           <ArrowLeft size={16} aria-hidden="true" />
-          View Checklist
+          Project Brief
         </Link>
       </div>
 
@@ -463,8 +462,9 @@ export function ClientQuestions() {
 
                   {canAnswerQuestions ? (
                     <label className="question-response">
-                      Client response — recorded manually
+                      {conversation ? "Client response (simulated)" : "Client response - recorded manually"}
                       <MicTextarea
+                        id={`client-response-${question.id}`}
                         value={question.response}
                         rows={4}
                         placeholder="Record what the client clarified..."
@@ -486,7 +486,7 @@ export function ClientQuestions() {
                     </label>
                   ) : null}
 
-                  {canCreateQuestions ? (
+                  {canCreateQuestions && (!conversation || conversation.responsesVisible) ? (
                     <div className="question-resolution">
                       {question.resolution === "resolved" ? (
                         <button
@@ -564,13 +564,22 @@ export function ClientQuestions() {
         )}
       </section>
 
+      {clientQuestions.some(question => !question.active && question.response.trim()) && (
+        <details className="questions-previous-responses">
+          <summary>Previous client responses</summary>
+          {clientQuestions.filter(question => !question.active && question.response.trim()).map(question => (
+            <article key={question.id}><h3>{question.wording}</h3><p>{question.response}</p></article>
+          ))}
+        </details>
+      )}
+      {can("editOwnRequest") && (!conversation ? <FreelancerReanalysis /> : conversation.responsesVisible && <p className="freelancer-note">Review the responses in your brief; findings still need human review.</p>)}
       <footer className="questions-next">
         <Link
           className="workspace-secondary-action"
-          to="/workspace/deliverables"
+          to="/workspace/requirements"
         >
           <ArrowLeft size={16} aria-hidden="true" />
-          Continue to Brief
+          Back to Analysis
         </Link>
         <Link
           className="workspace-new-button"

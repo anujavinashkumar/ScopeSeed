@@ -2,15 +2,15 @@ import { hasCondition } from "../utils/developerWorkspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import AlertCircle from "lucide-react/icons/alert-circle";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Check from "lucide-react/icons/check";
-import Clipboard from "lucide-react/icons/clipboard";
-import Filter from "lucide-react/icons/filter";
-import Search from "lucide-react/icons/search";
-import Undo2 from "lucide-react/icons/undo-2";
-import X from "lucide-react/icons/x";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clipboard, Filter, Search, Undo2, X } from "lucide-react";
+
+
+
+
+
+
+
+
 import {
   projectExamples,
   type Finding,
@@ -32,7 +32,7 @@ type ClassificationFilter =
 const classificationLabels: Record<Status, string> = {
   confirmed: "Confirmed",
   unclear: "Unclear",
-  missing: "Missing",
+  missing: "Missing Requirements",
 };
 
 function evidenceLabel(evidence: EvidenceVerification) {
@@ -245,17 +245,6 @@ export function RequirementReview() {
           </table>
         </section>
       )}
-      <ol className="requirements-workflow" aria-label="Project workflow">
-        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
-          <li
-            key={stage}
-            className={stage === "Requirements" ? "current" : ""}
-            aria-current={stage === "Requirements" ? "step" : undefined}
-          >
-            {stage}
-          </li>
-        ))}
-      </ol>
 
       <header className="requirements-heading">
         <div>
@@ -328,7 +317,7 @@ export function RequirementReview() {
         ))}
       </section>
 
-      {role === "developer" && (
+      {(["freelancer", "agency", "developer"].includes(role)) && (
         <div
           className="developer-steps"
           role="group"
@@ -571,7 +560,7 @@ export function RequirementReview() {
                   </h3>
                   <blockquote>{evidence.quote}</blockquote>
                   <p>Occurrence {evidence.occurrence}</p>
-                  {role === "developer" && (
+                  {(["freelancer", "agency", "developer"].includes(role)) && (
                     <details>
                       <summary>Open exact source</summary>
                       {evidence.source === "request" ||

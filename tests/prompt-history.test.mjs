@@ -104,7 +104,7 @@ test("prompt history is authenticated, user-scoped, timestamped, and exportable"
     assert.equal(mismatchedOutput.status, 400);
 
     const output = {
-      original_request: "Build a project dashboard.",
+      original_request: "  Build a project dashboard. \n",
       goal: "Create a clear project dashboard.",
       confirmed: [{ id: "f1", title: "Dashboard", detail: "Show project status." }],
     };
@@ -112,7 +112,7 @@ test("prompt history is authenticated, user-scoped, timestamped, and exportable"
       method: "POST",
       headers: { "content-type": "application/json", cookie: cookie ?? "" },
       body: JSON.stringify({
-        prompt: "Build a project dashboard.",
+        prompt: "  Build a project dashboard. \n",
         output,
       }),
     });

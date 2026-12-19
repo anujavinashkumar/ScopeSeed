@@ -2,8 +2,6 @@ import { Suspense, useLayoutEffect } from "react";
 import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { PublicHeader } from "../components/PublicHeader";
 import { PublicFooter } from "../components/PublicFooter";
-import { routes } from "../../../app/routes";
-import { BRAND } from "../../../shared/config/brand";
 import { RoutePending } from "../../../shared/components/RoutePending";
 
 const scrollPositions = new Map<string, number>();
@@ -51,15 +49,6 @@ function PublicPageNavigation() {
   const location = useLocation();
   const navigationType = useNavigationType();
   useLayoutEffect(() => {
-    const page = [
-      routes.home,
-      routes.how,
-      routes.examples,
-      routes.download,
-      routes.help,
-      routes.report,
-    ].find((route) => route.href === location.pathname);
-    document.title = `${page?.title ?? "Page not found"} | ${BRAND.name}`;
     const savedPosition = scrollPositions.get(location.key);
     const frame = requestAnimationFrame(() => {
       if (navigationType === "POP" && savedPosition !== undefined) {

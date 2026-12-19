@@ -4,21 +4,36 @@ export type PromptHistoryEntry = {
   id: string;
   prompt: string;
   output: PromptAnalysis | null;
+  outputUnavailable: boolean;
   createdAt: string;
 };
 
-function isPromptHistoryEntry(value: unknown): value is PromptHistoryEntry {
-  if (!value || typeof value !== "object") return false;
+function parsePromptHistoryEntry(value: unknown): PromptHistoryEntry | null {
+  if (!value || typeof value !== "object") return null;
   const entry = value as Record<string, unknown>;
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.prompt === "string" &&
-    (entry.output === null ||
-      (isPromptAnalysis(entry.output) &&
-        entry.output.original_request === entry.prompt)) &&
-    typeof entry.createdAt === "string" &&
-    !Number.isNaN(Date.parse(entry.createdAt))
-  );
+  if (
+    typeof entry.id !== "string" ||
+    typeof entry.prompt !== "string" ||
+    typeof entry.createdAt !== "string" ||
+    Number.isNaN(Date.parse(entry.createdAt))
+  ) {
+    return null;
+  }
+
+  const output =
+    entry.output === undefined || entry.output === null
+      ? null
+      : isPromptAnalysis(entry.output)
+        ? entry.output
+        : null;
+  return {
+    id: entry.id,
+    prompt: entry.prompt,
+    output,
+    outputUnavailable:
+      entry.output !== undefined && entry.output !== null && output === null,
+    createdAt: entry.createdAt,
+  };
 }
 
 async function errorMessage(response: Response) {
@@ -52,14 +67,17 @@ export async function getPromptHistory(): Promise<PromptHistoryEntry[]> {
   });
   if (!response.ok) throw new Error(await errorMessage(response));
 
-  const body = (await response.json()) as { prompts?: unknown };
-  if (
-    !Array.isArray(body.prompts) ||
-    !body.prompts.every(isPromptHistoryEntry)
-  ) {
+  const body = (await response.json()) as { prompts?: unknown } | null;
+  if (!body || !Array.isArray(body.prompts)) {
     throw new Error("The server returned invalid prompt history.");
   }
-  return body.prompts;
+  const prompts = body.prompts.map(parsePromptHistoryEntry);
+  if (prompts.some((entry) => entry === null)) {
+    throw new Error("The server returned invalid prompt history.");
+  }
+  return prompts.filter(
+    (entry): entry is PromptHistoryEntry => entry !== null,
+  );
 }
 
 export async function downloadPromptHistoryPdf(): Promise<Blob> {

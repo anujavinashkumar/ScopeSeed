@@ -1,6 +1,6 @@
-import ArrowRight from "lucide-react/icons/arrow-right";
-import SunMoon from "lucide-react/icons/sun-moon";
-import ChevronDown from "lucide-react/icons/chevron-down";
+import { ArrowRight, SunMoon, ChevronDown } from "lucide-react";
+
+
 import { AppearanceSelect } from "../../../shared/components/AppearanceSelect";
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";

@@ -1,17 +1,17 @@
-import BriefcaseBusiness from "lucide-react/icons/briefcase-business";
-import ClipboardCheck from "lucide-react/icons/clipboard-check";
-import Code2 from "lucide-react/icons/code-xml";
-import FileCheck2 from "lucide-react/icons/file-check-2";
-import FileText from "lucide-react/icons/file-text";
-import HelpCircle from "lucide-react/icons/circle-help";
-import Home from "lucide-react/icons/house";
-import LayoutDashboard from "lucide-react/icons/layout-dashboard";
-import ListChecks from "lucide-react/icons/list-checks";
-import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
-import RefreshCcw from "lucide-react/icons/refresh-ccw";
-import Settings from "lucide-react/icons/settings";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import Plus from "lucide-react/icons/plus";
+import { BriefcaseBusiness, ClipboardCheck, Code2, FileCheck2, FileText, HelpCircle, Home, LayoutDashboard, ListChecks, MessageCircleQuestion, RefreshCcw, Settings, ArrowLeft, Plus } from "lucide-react";
+
+
+
+
+
+
+
+
+
+
+
+
+
 import type { LucideIcon } from "lucide-react";
 import type { WorkingIdentity } from "../../../shared/types/preferences";
 
@@ -96,12 +96,11 @@ const section = (label: string, page: string) => ({
 });
 const freelancer: WorkspaceNavItem[] = [
   { label: "Dashboard", href: "/workspace", icon: LayoutDashboard },
-  { label: "Clients", href: "/workspace/projects", icon: BriefcaseBusiness,
-    sections: [section("Requirements", "projects"), section("Questions", "questions"), section("Responses", "responses"), section("Changes", "changes")] },
+  { label: "Clients", href: "/workspace/projects", icon: BriefcaseBusiness },
   { label: "Analyze", href: "/workspace/analyze", icon: Code2,
-    sections: [section("Request", "analyze"), section("Requirements", "requirements")] },
-  { label: "History", href: "/workspace/history", icon: FileText,
-    sections: [section("History", "history"), section("Project Brief", "brief"), section("Deliverables", "deliverables"), section("Open Decisions", "decisions"), section("Review & Copy", "review")] },
+    sections: [section("Analysis", "requirements"), section("Questions", "questions"), section("Project Brief", "brief")] },
+  { label: "History", href: "/workspace/history", icon: FileText },
+  { label: "Changes", href: "/workspace/changes", icon: RefreshCcw },
 ];
 const primaryNavigation: Record<WorkingIdentity, WorkspaceNavItem[]> = {
   freelancer,

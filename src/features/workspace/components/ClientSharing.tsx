@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useProject } from "../../../shared/context/ProjectContext";
 
-export function ClientSharing() {
+import { SampleConversationContext } from "../utils/reportNavigation";
+
+export function ClientSharing({ onResponsesShown }: { onResponsesShown?: (id?: string) => void } = {}) {
+  const conversation = useContext(SampleConversationContext);
   const {
     isSample,
     project,
@@ -13,6 +16,11 @@ export function ClientSharing() {
   const questions = clientQuestions.filter((question) => question.active);
   const available =
     isSample && project && clientWorkspace.connected && questions.length > 0;
+  if (conversation) return <div className="professional-sharing">
+    {!conversation.questionsAsked ? <button type="button" className="workspace-secondary-action" disabled={!available} onClick={conversation.askQuestions}>Ask client (simulated)</button>
+      : !conversation.responsesVisible ? <button type="button" className="workspace-secondary-action" onClick={() => { const id = conversation.showResponses(); onResponsesShown?.(id); }}>View client responses (simulated)</button>
+      : <span role="status">Client responses available (simulated)</span>}
+  </div>;
   return (
     <div className="professional-sharing">
       <button

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Download from "lucide-react/icons/download";
+import { Download } from "lucide-react";
 import {
   downloadPromptHistoryPdf,
   getPromptHistory,

@@ -349,7 +349,12 @@ async function handleRequest(request, response) {
       }
 
       const sessionId = randomBytes(32).toString("base64url");
-      const session = { id: user.id, name: user.name, role: user.role };
+      const session = {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        phoneNumber: user.phoneNumber,
+      };
       if (persistentAuth) {
         await createAuthSession(
           sessionId,
@@ -417,6 +422,7 @@ async function handleRequest(request, response) {
         id: account.id,
         name: account.name,
         role: account.role,
+        phoneNumber: account.phone_number ?? account.phoneNumber ?? null,
       };
       if (persistentAuth) {
         await createAuthSession(

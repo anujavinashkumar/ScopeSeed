@@ -1,0 +1,37 @@
+.brief-tool {
+  margin-block: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  scroll-margin-top: 5rem;
+}
+.brief-tool > summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 0.5rem;
+}
+.brief-tool[open] > summary {
+  margin-bottom: 1rem;
+}
+.brief-tool .deliverables-heading h1,
+.brief-tool .review-heading h1 {
+  font-size: 1.5rem;
+}
+
+.review-package-preview {
+  display: contents;
+}
+.brief-tool .review-layout {
+  display: flex;
+  flex-direction: column;
+}
+.brief-tool .review-package-preview {
+  display: block;
+}
+.brief-tool .review-package-preview > summary {
+  cursor: pointer;
+  padding: 1rem;
+}
+.brief-tool .review-panel {
+  position: static;
+}

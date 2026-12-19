@@ -138,6 +138,18 @@ test("password registration and login create secure cookie sessions", async () =
     assert.equal(secondUserResponse.status, 200);
     const secondUser = (await secondUserResponse.json()).user;
     assert.notEqual(secondUser.id, registeredUser.id);
+    const secondUserCookie = secondUserResponse.headers
+      .get("set-cookie")
+      ?.split(";")[0];
+    assert.match(secondUserCookie ?? "", /^scopeseed_session=/);
+    const developerSessionResponse = await fetch(`${base}/api/auth/session`, {
+      headers: { cookie: secondUserCookie },
+    });
+    assert.equal(developerSessionResponse.status, 200);
+    assert.equal(
+      (await developerSessionResponse.json()).user.phoneNumber,
+      "+919876543210",
+    );
     const cookie = registerResponse.headers.get("set-cookie")?.split(";")[0];
     assert.match(cookie ?? "", /^scopeseed_session=/);
 

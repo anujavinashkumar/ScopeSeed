@@ -7,6 +7,14 @@ Configure `VITE_AUTH_API_BASE=/api/auth` for password authentication.
 Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account, session, and prompt-history tables are created on server
 startup.
 
+Password recovery sends one-time links through Resend. Configure
+`RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `APP_ORIGIN` in the server environment.
+The reset token is stored as a SHA-256 hash, expires after 30 minutes, can be
+used once, and invalidates existing sessions when redeemed. Reset requests
+return a generic response to avoid revealing whether an email has an account.
+Resend's `onboarding@resend.dev` sender is restricted to testing with the
+Resend account's own email; use a verified domain for other recipients.
+
 For internal/external failover configuration, set both:
 
 - `DATABASE_INTERNAL_URL`: Render private PostgreSQL hostname. Preferred by Render services.
@@ -16,6 +24,8 @@ For internal/external failover configuration, set both:
 - `POST /register`: `{ email, password, name, role?, mobileNumber? }`; creates the account and establishes a secure HttpOnly cookie session. Freelancer/developer registration may include an optional 10-digit Indian mobile number, stored with the `+91` country code.
 - `POST /login`: `{ email, password }`; verifies credentials and establishes a secure HttpOnly cookie session.
 - `GET /session`: `{ user: { id, role } }`; return 401 for guests. The frontend verifies this after login/registration and before bypassing the guest allowance. Browser flags are never authentication.
+- `POST /forgot-password`: `{ email }`; sends a one-time reset link when an account exists and the email provider is configured.
+- `POST /reset-password`: `{ token, password }`; updates the password and invalidates the reset token and existing sessions.
 
 When `DATABASE_URL` is unset, the server uses process-memory storage for local development. This fallback is lost on restart and is not shared across replicas.
 

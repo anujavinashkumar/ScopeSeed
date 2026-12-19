@@ -10,16 +10,16 @@ import {
   type FormEvent,
 } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import AlertCircle from "lucide-react/icons/alert-circle";
-import Check from "lucide-react/icons/check";
-import ChevronDown from "lucide-react/icons/chevron-down";
-import Clipboard from "lucide-react/icons/clipboard";
-import Eraser from "lucide-react/icons/eraser";
-import FlaskConical from "lucide-react/icons/flask-conical";
-import FileText from "lucide-react/icons/file-text";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
-import Upload from "lucide-react/icons/upload";
-import X from "lucide-react/icons/x";
+import { AlertCircle, Check, ChevronDown, Clipboard, Eraser, FlaskConical, FileText, RotateCcw, Upload, X } from "lucide-react";
+
+
+
+
+
+
+
+
+
 import {
   projectExamples,
   type ProjectExample,
@@ -96,7 +96,7 @@ function RequestAnalyzerForm() {
       professionalRequest?: ProfessionalRequestHandoff;
     } | null
   )?.professionalRequest;
-  const selectedSample = Boolean(freelancer && !mode && transferred?.source === "ananya-sample" && transferred.originalRequest === sampleClientRequest.originalRequest);
+  const selectedSample = Boolean(freelancer && transferred?.source === "ananya-sample" && transferred.originalRequest === sampleClientRequest.originalRequest);
   const connected = Boolean(
     freelancer &&
     transferred &&
@@ -470,7 +470,7 @@ function RequestAnalyzerForm() {
     event.preventDefault();
     if (selectedSample) {
       if (reference.trim() || requestDetails.references.length || !completeSampleRequest(setSharedDraftRequest, draftRequest, requestDetails.title)) {
-        setValidation("Predefined sample analysis is available only for the exact original request without added references. Your edits are kept. Use independent analysis for a live analysis of different input.");
+        setValidation("This demo supports the original request without added references. Restore that input to continue; your draft is saved.");
         return;
       }
       navigate("/workspace/projects?request=sample&section=requirements");
@@ -527,7 +527,7 @@ function RequestAnalyzerForm() {
         {freelancer && (
           <p>
             {connected
-              ? `${selectedSample ? "Demo Client · " : ""}Client request: ${requestDetails.clientName || "Selected client"} · ${requestDetails.title}`
+              ? `${selectedSample ? "Demo · " : ""}Client request: ${requestDetails.clientName || "Selected client"} · ${requestDetails.title}`
               : "Independent analysis · no client selected"}
           </p>
         )}
@@ -849,6 +849,7 @@ function RequestAnalyzerForm() {
           <div className="analyzer-primary-row">
             <button
               className="analyze-button"
+              title={selectedSample ? "Show prepared analysis; no live AI call" : undefined}
               type="submit"
               disabled={isReadingFile || isSubmitting}
             >

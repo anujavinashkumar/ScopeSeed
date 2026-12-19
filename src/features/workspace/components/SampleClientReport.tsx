@@ -1,14 +1,14 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { Fragment, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 import { ProjectProvider, useProject } from "../../../shared/context/ProjectContext";
-import { demoClient, demoClientExample } from "../data/demoClient";
-import { SampleReportContext } from "../utils/reportNavigation";
+import { demoClient, demoClientAnswers, demoClientExample } from "../data/demoClient";
+import { SampleConversationContext, SampleReportContext } from "../utils/reportNavigation";
+import { recordSampleResponses } from "../utils/sampleConversation";
 import { ReportLink, ReportNavigation } from "./ReportNavigation";
 
 const RequirementReview = lazy(() => import("../pages/RequirementReview").then((m) => ({ default: m.RequirementReview })));
 const ClientQuestions = lazy(() => import("../pages/ClientQuestions").then((m) => ({ default: m.ClientQuestions })));
-const ProjectBrief = lazy(() => import("../pages/ProjectBrief").then((m) => ({ default: m.ProjectBrief })));
-const Deliverables = lazy(() => import("../pages/Deliverables").then((m) => ({ default: m.Deliverables })));
-const ReviewAndCopy = lazy(() => import("../pages/ReviewAndCopy").then((m) => ({ default: m.ReviewAndCopy })));
+const ProjectBrief = lazy(() => import("../pages/ProjectBriefWorkflow").then((m) => ({ default: m.ProjectBriefWorkflow })));
 
 function SampleClientConnection() {
   const { requestDetails, project, clientWorkspace, setClientWorkspace, setRequestDetails } = useProject();
@@ -33,18 +33,73 @@ function SampleResponses({ changes }: { changes: boolean }) {
   </section>;
 }
 
-export function SampleClientReport({ report, section }: { report: { title: string; storageKey: string }; section: string }) {
+export function SampleClientReport({ report, section, compact = false }: { report: { title: string; storageKey: string }; section: string; compact?: boolean }) {
+  const Container = compact ? "div" : Fragment;
   return <ProjectProvider key={report.storageKey} initialExample={{ ...demoClientExample, title: report.title }} sampleStorageKey={report.storageKey}>
     <SampleReportContext.Provider value={true}>
+      <SampleConversation storageKey={report.storageKey}>
       <SampleClientConnection />
-      <p className="freelancer-note">Predefined sample analysis · {demoClient.name}. No live AI call or real client message is made. Your account and real project are unchanged.</p>
-      <div className="workspace-inline-actions">
-        <ReportLink to="/workspace/responses">Client responses</ReportLink>
-        <ReportLink to="/workspace/changes">Client changes</ReportLink>
-      </div>
+      <Container {...(compact ? { className: "client-request-detail" } : {})}>
+      {compact ? (
+        <SampleRequestHeader title={report.title} section={section} analyzed />
+      ) : <>
+        <p className="freelancer-note">Predefined sample analysis · {demoClient.name}. No live AI call or real client message is made. Your account and real project are unchanged.</p>
+        <div className="workspace-inline-actions">
+          <ReportLink to="/workspace/changes">Client changes</ReportLink>
+        </div>
+      </>}
       <Suspense fallback={<p role="status">Loading sample report…</p>}>
-        {section === "questions" ? <ClientQuestions /> : section === "brief" ? <ProjectBrief /> : section === "deliverables" ? <Deliverables /> : section === "review" ? <ReviewAndCopy /> : section === "responses" || section === "changes" ? <SampleResponses changes={section === "changes"} /> : <RequirementReview />}
+        {["questions", "responses"].includes(section) ? <ClientQuestions /> : ["brief", "deliverables", "review"].includes(section) ? <ProjectBrief /> : section === "responses" || section === "changes" ? <SampleResponses changes={section === "changes"} /> : <RequirementReview />}
       </Suspense>
+      </Container>
+      </SampleConversation>
     </SampleReportContext.Provider>
   </ProjectProvider>;
+}
+
+export function SampleRequestHeader({ title, section, analyzed = false }: { title: string; section?: string; analyzed?: boolean }) {
+  const conversation = useContext(SampleConversationContext);
+  return (
+        <header className="client-request-header" aria-label="Client request">
+          <ReportLink className="client-request-back" to="/workspace/projects" aria-label="Back to Clients" title="Back to Clients">
+            <ArrowLeft size={20} aria-hidden="true" />
+          </ReportLink>
+          <span className="professional-client-avatar" aria-hidden="true">AS</span>
+          <div className="client-request-information">
+            <div className="client-request-name">
+              <strong>{demoClient.name}</strong>
+              <span className="professional-demo-badge" title="Simulated request; no live AI or client messages" aria-label="Demo: simulated request, no live AI or client messages">Demo</span>
+            </div>
+            <h1>{title}</h1>
+            <p className="client-request-meta">
+              <span><span className="sr-only">Mobile: </span>{demoClient.mobile}</span>
+              <span><span className="sr-only">Request status: </span>{analyzed ? conversation?.responsesVisible ? "Responses recorded" : conversation?.questionsAsked ? "Questions asked" : "Analysis ready" : demoClient.status}</span>
+            </p>
+          </div>
+          {analyzed && <ReportLink className="workspace-secondary-action client-request-changes" to="/workspace/changes" aria-current={section === "changes" ? "page" : undefined}>
+            Client Changes
+          </ReportLink>}
+        </header>
+  );
+}
+
+function SampleConversation({ storageKey, children }: { storageKey: string; children: ReactNode }) {
+  const { clientQuestions, setClientQuestions, clientWorkspace, setClientWorkspace } = useProject();
+  const responsesVisible = clientWorkspace.answersSubmitted || clientQuestions.some(question => question.response.trim());
+  const [questionsAsked, setQuestionsAsked] = useState(() => {
+    try { return responsesVisible || sessionStorage.getItem(`${storageKey}:questions-asked`) === "true"; }
+    catch { return responsesVisible; }
+  });
+  function askQuestions() {
+    setQuestionsAsked(true);
+    try { sessionStorage.setItem(`${storageKey}:questions-asked`, "true"); } catch { /* Keep working in memory. */ }
+  }
+  function showResponses() {
+    if (!questionsAsked) return;
+    const updated = recordSampleResponses(clientQuestions, demoClientAnswers, questionsAsked);
+    setClientQuestions(updated);
+    setClientWorkspace({ ...clientWorkspace, answersSubmitted: true });
+    return updated.find(question => question.active && question.response.trim())?.id;
+  }
+  return <SampleConversationContext.Provider value={{ questionsAsked, responsesVisible, askQuestions, showResponses }}>{children}</SampleConversationContext.Provider>;
 }

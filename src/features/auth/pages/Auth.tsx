@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,9 +10,12 @@ import {
 } from "lucide-react";
 import { Logo } from "../../../shared/components/shared";
 import { useTheme } from "../../../shared/context/ThemeContext";
-import { BRAND } from "../../../shared/config/brand";
 import { routes } from "../../../app/routes";
-import { authenticate, getAuthSession } from "../../../shared/utils/auth";
+import {
+  authenticate,
+  getAuthSession,
+  requestPasswordReset,
+} from "../../../shared/utils/auth";
 import { useWorkspaceMode } from "../../workspace/context/WorkspaceModeContext";
 import { RoleSelection } from "../components/RoleSelection";
 import "../styles/auth.css";
@@ -55,12 +58,8 @@ export function Auth({ mode }: { mode: AuthMode }) {
   const [otherInterest, setOtherInterest] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
-  const [showPasswordResetHelp, setShowPasswordResetHelp] = useState(false);
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
   const isRegister = mode === "register";
-
-  useLayoutEffect(() => {
-    document.title = `${isRegister ? "Create account" : "Sign in"} | ${BRAND.name}`;
-  }, [isRegister]);
 
   useEffect(() => {
     void getAuthSession().then((session) => setLoggedIn(Boolean(session)));
@@ -108,7 +107,12 @@ export function Auth({ mode }: { mode: AuthMode }) {
       setError("Select your area of interest.");
       return;
     }
-    if (isRegister && role === "user" && interest === "Other" && !otherInterest.trim()) {
+    if (
+      isRegister &&
+      role === "user" &&
+      interest === "Other" &&
+      !otherInterest.trim()
+    ) {
       setError("Enter your area of interest.");
       return;
     }
@@ -150,6 +154,34 @@ export function Auth({ mode }: { mode: AuthMode }) {
         cause instanceof Error
           ? cause.message
           : "The request could not be completed.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitPasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setError("");
+    setMessage("");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await requestPasswordReset(normalizedEmail);
+      setMessage(
+        "If an account exists for that email, a password reset link will be sent.",
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The password reset request could not be completed.",
       );
     } finally {
       setSubmitting(false);
@@ -266,225 +298,292 @@ export function Auth({ mode }: { mode: AuthMode }) {
           <div className="auth-card">
             <div className="auth-card-heading">
               <span className="auth-mode-label">
-                {isRegister ? "Get started" : "Welcome back"}
+                {showPasswordReset && !isRegister
+                  ? "Account recovery"
+                  : isRegister
+                    ? "Get started"
+                    : "Welcome back"}
               </span>
               <h2 id="auth-title">
-                {isRegister ? "Create your account" : "Sign in to ScopeSeed"}
+                {showPasswordReset && !isRegister
+                  ? "Reset your password"
+                  : isRegister
+                    ? "Create your account"
+                    : "Sign in to ScopeSeed"}
               </h2>
               <p>
-                {isRegister
-                  ? "Choose your account type and set up your workspace."
-                  : "Enter your details to continue."}
+                {showPasswordReset && !isRegister
+                  ? "We will email a secure, one-time reset link if the account exists."
+                  : isRegister
+                    ? "Choose your account type and set up your workspace."
+                    : "Enter your details to continue."}
               </p>
             </div>
 
-            <RoleSelection
-              legend="Continue as"
-              value={role === "client" ? "client" : "freelancer"}
-              onChange={(next) => {
-                if (next === "client") setRole("client");
-                else if (next === "freelancer") setRole("user");
-              }}
-            />
-
-            <form className="auth-form" onSubmit={submit}>
-              {isRegister && (
+            {showPasswordReset && !isRegister ? (
+              <form className="auth-form" onSubmit={submitPasswordReset}>
                 <label>
-                  <span>Full name</span>
+                  <span>Email address</span>
                   <div className="auth-input">
-                    <UserRound size={18} aria-hidden="true" />
+                    <Mail size={18} aria-hidden="true" />
                     <input
-                      name="name"
-                      type="text"
-                      autoComplete="name"
-                      placeholder="Your name"
-                      maxLength={20}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
+                      name="resetEmail"
+                      type="email"
+                      autoComplete="email"
+                      placeholder={DEMO_EMAIL}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
                       required
+                      autoFocus
                     />
                   </div>
                 </label>
-              )}
-              {isRegister && role === "user" && (
-                <fieldset className="auth-interests">
-                  <legend>Areas of interest</legend>
-                  <select
-                    className="auth-interest-select"
-                    name="interest"
-                    value={interest}
-                    onChange={(event) => {
-                      setInterest(event.target.value);
-                      if (event.target.value !== "Other") setOtherInterest("");
-                    }}
-                    required
-                  >
-                    <option value="" disabled>
-                      Select an area
-                    </option>
-                    {INTEREST_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                    <option value="Other">Other</option>
-                  </select>
-                  {interest === "Other" && (
-                    <div className="auth-input auth-other-interest">
-                      <input
-                        name="otherInterest"
-                        type="text"
-                        placeholder="Enter your area of interest"
-                        value={otherInterest}
-                        onChange={(event) => setOtherInterest(event.target.value)}
+                {error && (
+                  <p className="auth-message error" role="alert">
+                    {error}
+                  </p>
+                )}
+                {message && (
+                  <p className="auth-message success" role="status">
+                    {message}
+                  </p>
+                )}
+                <button
+                  className="auth-submit"
+                  type="submit"
+                  disabled={submitting}
+                >
+                  {submitting ? "Please wait..." : "Send reset link"}
+                </button>
+                <button
+                  className="auth-reset-back"
+                  type="button"
+                  onClick={() => {
+                    setShowPasswordReset(false);
+                    setError("");
+                    setMessage("");
+                  }}
+                >
+                  Back to sign in
+                </button>
+              </form>
+            ) : (
+              <>
+                <RoleSelection
+                  legend="Continue as"
+                  value={role === "client" ? "client" : "freelancer"}
+                  onChange={(next) => {
+                    if (next === "client") setRole("client");
+                    else if (next === "freelancer") setRole("user");
+                  }}
+                />
+
+                <form className="auth-form" onSubmit={submit}>
+                  {isRegister && (
+                    <label>
+                      <span>Full name</span>
+                      <div className="auth-input">
+                        <UserRound size={18} aria-hidden="true" />
+                        <input
+                          name="name"
+                          type="text"
+                          autoComplete="name"
+                          placeholder="Your name"
+                          maxLength={20}
+                          value={name}
+                          onChange={(event) => setName(event.target.value)}
+                          required
+                        />
+                      </div>
+                    </label>
+                  )}
+                  {isRegister && role === "user" && (
+                    <fieldset className="auth-interests">
+                      <legend>Areas of interest</legend>
+                      <select
+                        className="auth-interest-select"
+                        name="interest"
+                        value={interest}
+                        onChange={(event) => {
+                          setInterest(event.target.value);
+                          if (event.target.value !== "Other")
+                            setOtherInterest("");
+                        }}
                         required
-                        autoFocus
+                      >
+                        <option value="" disabled>
+                          Select an area
+                        </option>
+                        {INTEREST_OPTIONS.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                        <option value="Other">Other</option>
+                      </select>
+                      {interest === "Other" && (
+                        <div className="auth-input auth-other-interest">
+                          <input
+                            name="otherInterest"
+                            type="text"
+                            placeholder="Enter your area of interest"
+                            value={otherInterest}
+                            onChange={(event) =>
+                              setOtherInterest(event.target.value)
+                            }
+                            required
+                            autoFocus
+                          />
+                        </div>
+                      )}
+                    </fieldset>
+                  )}
+                  {isRegister && role === "user" && (
+                    <label>
+                      <span>Mobile number (optional)</span>
+                      <div className="auth-input auth-phone-input">
+                        <Phone size={18} aria-hidden="true" />
+                        <span className="auth-country-code" aria-hidden="true">
+                          +91
+                        </span>
+                        <input
+                          name="mobileNumber"
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel-national"
+                          placeholder="10-digit mobile number"
+                          maxLength={10}
+                          value={mobileNumber}
+                          onChange={(event) => {
+                            const digits = event.target.value.replace(
+                              /\D/g,
+                              "",
+                            );
+                            const nationalNumber =
+                              digits.length > 10 && digits.startsWith("91")
+                                ? digits.slice(2)
+                                : digits;
+                            setMobileNumber(nationalNumber.slice(0, 10));
+                          }}
+                        />
+                      </div>
+                    </label>
+                  )}
+                  <label>
+                    <span>Email address</span>
+                    <div className="auth-input">
+                      <Mail size={18} aria-hidden="true" />
+                      <input
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder={DEMO_EMAIL}
+                        maxLength={isRegister ? 25 : undefined}
+                        value={email}
+                        onChange={(event) =>
+                          setEmail(
+                            isRegister
+                              ? sanitizeRegistrationEmail(event.target.value)
+                              : event.target.value,
+                          )
+                        }
+                        required
                       />
                     </div>
+                  </label>
+                  <label>
+                    <span>Password</span>
+                    <div className="auth-input">
+                      <LockKeyhole size={18} aria-hidden="true" />
+                      <input
+                        name="password"
+                        type="password"
+                        autoComplete={
+                          isRegister ? "new-password" : "current-password"
+                        }
+                        placeholder={DEMO_PASSWORD}
+                        minLength={8}
+                        maxLength={isRegister ? 16 : undefined}
+                        value={password}
+                        onChange={(event) =>
+                          setPassword(
+                            isRegister
+                              ? sanitizeRegistrationPassword(event.target.value)
+                              : event.target.value,
+                          )
+                        }
+                        required
+                      />
+                    </div>
+                  </label>
+                  {!isRegister && (
+                    <div className="auth-password-recovery">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPasswordReset(true);
+                          setError("");
+                          setMessage("");
+                        }}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                   )}
-                </fieldset>
-              )}
-              {isRegister && role === "user" && (
-                <label>
-                  <span>Mobile number (optional)</span>
-                  <div className="auth-input auth-phone-input">
-                    <Phone size={18} aria-hidden="true" />
-                    <span className="auth-country-code" aria-hidden="true">
-                      +91
-                    </span>
-                    <input
-                      name="mobileNumber"
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      placeholder="10-digit mobile number"
-                      maxLength={10}
-                      value={mobileNumber}
-                      onChange={(event) => {
-                        const digits = event.target.value.replace(/\D/g, "");
-                        const nationalNumber =
-                          digits.length > 10 && digits.startsWith("91")
-                            ? digits.slice(2)
-                            : digits;
-                        setMobileNumber(nationalNumber.slice(0, 10));
-                      }}
-                    />
-                  </div>
-                </label>
-              )}
-              <label>
-                <span>Email address</span>
-                <div className="auth-input">
-                  <Mail size={18} aria-hidden="true" />
-                  <input
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder={DEMO_EMAIL}
-                    maxLength={isRegister ? 25 : undefined}
-                    value={email}
-                    onChange={(event) =>
-                      setEmail(
-                        isRegister
-                          ? sanitizeRegistrationEmail(event.target.value)
-                          : event.target.value,
-                      )
-                    }
-                    required
-                  />
-                </div>
-              </label>
-              <label>
-                <span>Password</span>
-                <div className="auth-input">
-                  <LockKeyhole size={18} aria-hidden="true" />
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete={
-                      isRegister ? "new-password" : "current-password"
-                    }
-                    placeholder={DEMO_PASSWORD}
-                    minLength={8}
-                    maxLength={isRegister ? 16 : undefined}
-                    value={password}
-                    onChange={(event) =>
-                      setPassword(
-                        isRegister
-                          ? sanitizeRegistrationPassword(event.target.value)
-                          : event.target.value,
-                      )
-                    }
-                    required
-                  />
-                </div>
-              </label>
-              {!isRegister && (
-                <div className="auth-password-recovery">
-                  <button
-                    type="button"
-                    aria-expanded={showPasswordResetHelp}
-                    onClick={() =>
-                      setShowPasswordResetHelp((visible) => !visible)
-                    }
-                  >
-                    Forgot password?
-                  </button>
-                  {showPasswordResetHelp && (
-                    <p role="status">
-                      Password recovery is not configured for this service yet.
+                  {isRegister && (
+                    <label>
+                      <span>Confirm password</span>
+                      <div className="auth-input">
+                        <LockKeyhole size={18} aria-hidden="true" />
+                        <input
+                          name="confirmPassword"
+                          type="password"
+                          autoComplete="new-password"
+                          placeholder={DEMO_PASSWORD}
+                          minLength={8}
+                          maxLength={16}
+                          value={confirmPassword}
+                          onChange={(event) =>
+                            setConfirmPassword(
+                              sanitizeRegistrationPassword(event.target.value),
+                            )
+                          }
+                          required
+                        />
+                      </div>
+                    </label>
+                  )}
+                  {error && (
+                    <p className="auth-message error" role="alert">
+                      {error}
                     </p>
                   )}
-                </div>
-              )}
-              {isRegister && (
-                <label>
-                  <span>Confirm password</span>
-                  <div className="auth-input">
-                    <LockKeyhole size={18} aria-hidden="true" />
-                    <input
-                      name="confirmPassword"
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder={DEMO_PASSWORD}
-                      minLength={8}
-                      maxLength={16}
-                      value={confirmPassword}
-                      onChange={(event) =>
-                        setConfirmPassword(
-                          sanitizeRegistrationPassword(event.target.value),
-                        )
-                      }
-                      required
-                    />
-                  </div>
-                </label>
-              )}
-              {error && (
-                <p className="auth-message error" role="alert">
-                  {error}
-                </p>
-              )}
-              {message && (
-                <p className="auth-message success" role="status">
-                  {message}
-                </p>
-              )}
-              <button className="auth-submit" type="submit">
-                {submitting
-                  ? "Please wait..."
-                  : isRegister
-                    ? "Create account"
-                    : "Sign in"}
-              </button>
-            </form>
+                  {message && (
+                    <p className="auth-message success" role="status">
+                      {message}
+                    </p>
+                  )}
+                  <button className="auth-submit" type="submit">
+                    {submitting
+                      ? "Please wait..."
+                      : isRegister
+                        ? "Create account"
+                        : "Sign in"}
+                  </button>
+                </form>
 
-            <p className="auth-switch">
-              {isRegister ? "Already have an account?" : "New to ScopeSeed?"}{" "}
-              <Link to={isRegister ? routes.login.href : routes.register.href}>
-                {isRegister ? "Sign in" : "Create an account"}
-              </Link>
-            </p>
+                <p className="auth-switch">
+                  {isRegister
+                    ? "Already have an account?"
+                    : "New to ScopeSeed?"}{" "}
+                  <Link
+                    to={isRegister ? routes.login.href : routes.register.href}
+                  >
+                    {isRegister ? "Sign in" : "Create an account"}
+                  </Link>
+                </p>
+              </>
+            )}
           </div>
         </section>
       </main>

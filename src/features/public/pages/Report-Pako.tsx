@@ -388,7 +388,7 @@ function AnalysisReport({
             </span>
           ))}
         </div>
-        <PromptScoreboard score={data.analysis.prompt_score} />
+        {data.analysis.prompt_score && <PromptScoreboard score={data.analysis.prompt_score} />}
       </section>
 
       <section

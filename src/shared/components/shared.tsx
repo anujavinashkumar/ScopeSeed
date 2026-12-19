@@ -1,4 +1,4 @@
-import Play from "lucide-react/icons/play";
+import { Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useRef, type ReactNode } from "react";
 import {

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import AlertTriangle from "lucide-react/icons/triangle-alert";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Clipboard from "lucide-react/icons/clipboard";
-import Pencil from "lucide-react/icons/pencil";
+import { AlertTriangle, ArrowRight, Clipboard, Pencil } from "lucide-react";
+
+
+
 import { projectExamples } from "../../../shared/data/projectExamples";
 import { useProject } from "../../../shared/context/ProjectContext";
 import type { HumanReviewItem } from "../../../shared/types/project";
@@ -12,7 +12,7 @@ import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
 
 type Preview = "brief" | "deliverables" | "questions";
 
-export function ReviewAndCopy() {
+export function ReviewAndCopy({ embedded = false }: { embedded?: boolean }) {
   const { role, config, can } = useWorkingIdentity();
   const {
     analysisResult,
@@ -301,20 +301,10 @@ export function ReviewAndCopy() {
     }
   }
 
+  const PreviewContainer = embedded ? "details" : "div";
   return (
     <div className="review-copy-page">
-      <ReportNavigation />
-      <ol className="review-workflow" aria-label="Project workflow">
-        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
-          <li
-            key={stage}
-            className={stage === "Review" ? "current" : ""}
-            aria-current={stage === "Review" ? "step" : undefined}
-          >
-            {stage}
-          </li>
-        ))}
-      </ol>
+      {!embedded && <ReportNavigation />}
 
       <header className="review-heading">
         <div>
@@ -383,6 +373,8 @@ export function ReviewAndCopy() {
       ) : null}
 
       <div className="review-layout">
+        <PreviewContainer className="review-package-preview">
+          {embedded && <summary>Preview the current package</summary>}
         <nav className="review-preview-tabs" aria-label="Document preview">
           {[
             ["brief", "Project Brief"],
@@ -506,6 +498,7 @@ export function ReviewAndCopy() {
             </>
           )}
         </article>
+        </PreviewContainer>
 
         <aside className="review-panel" aria-labelledby="human-review-title">
           <h2 id="human-review-title">Human review checklist</h2>

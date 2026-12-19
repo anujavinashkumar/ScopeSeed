@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import AlertCircle from "lucide-react/icons/alert-circle";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Clipboard from "lucide-react/icons/clipboard";
-import Pencil from "lucide-react/icons/pencil";
-import Plus from "lucide-react/icons/plus";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
-import Trash2 from "lucide-react/icons/trash-2";
-import X from "lucide-react/icons/x";
+import { AlertCircle, ArrowLeft, ArrowRight, Clipboard, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+
+
+
+
+
+
+
+
 import {
   projectExamples,
   type Finding,
@@ -40,7 +40,7 @@ function makeDemoDeliverables(request: string): DeliverableItem[] {
     }));
 }
 
-export function Deliverables() {
+export function Deliverables({ embedded = false }: { embedded?: boolean }) {
   const { role, config, can } = useWorkingIdentity();
   const canEditDeliverables = can("editProfessionalDeliverables");
   const {
@@ -243,12 +243,7 @@ export function Deliverables() {
 
   return (
     <div className="deliverables-page">
-      <ReportNavigation />
-      <ol className="deliverables-workflow" aria-label="Project workflow">
-        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
-          <li key={stage}>{stage}</li>
-        ))}
-      </ol>
+      {!embedded && <ReportNavigation />}
 
       <header className="deliverables-heading">
         <div>
@@ -522,7 +517,7 @@ export function Deliverables() {
         ))}
       </details>
 
-      <footer className="deliverables-next">
+      {!embedded && (<footer className="deliverables-next">
         <Link className="workspace-secondary-action" to="/workspace/brief">
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Brief
@@ -538,7 +533,7 @@ export function Deliverables() {
             : "Continue to Client Questions"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
-      </footer>
+      </footer>)}
 
       {addOpen ? (
         <dialog

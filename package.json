@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node scripts/dev.mjs --open",
     "dev": "node scripts/dev.mjs",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node --env-file-if-exists=.env scripts/generate-seo.mjs",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "format": "prettier --write src server tests scripts docs public/sw.js public/manifest.webmanifest index.html package.json tsconfig.json README.md compose.yaml vite.config.ts eslint.config.js",

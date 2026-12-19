@@ -113,7 +113,7 @@ export async function ensureDemoAccount(user) {
 export async function findAuthUserByEmail(email) {
   if (!activePool) return null;
   const result = await withDatabase((pool) => pool.query(
-    "SELECT id, email, name, role, interests, password_salt, password_hash FROM auth_users WHERE email = $1",
+    "SELECT id, email, name, role, phone_number, interests, password_salt, password_hash FROM auth_users WHERE email = $1",
     [email],
   ));
   return result.rows[0] ?? null;
@@ -149,7 +149,7 @@ export async function createAuthSession(sessionId, userId, expiresAt) {
 export async function findAuthSession(sessionId) {
   if (!activePool) return null;
   const result = await withDatabase((pool) => pool.query(
-    `SELECT s.id, s.expires_at, u.id AS user_id, u.name, u.role
+    `SELECT s.id, s.expires_at, u.id AS user_id, u.name, u.role, u.phone_number
      FROM auth_sessions s
      JOIN auth_users u ON u.id = s.user_id
      WHERE s.id = $1`,
@@ -161,7 +161,12 @@ export async function findAuthSession(sessionId) {
     await withDatabase((pool) => pool.query("DELETE FROM auth_sessions WHERE id = $1", [sessionId]));
     return null;
   }
-  return { id: row.user_id, name: row.name, role: row.role };
+  return {
+    id: row.user_id,
+    name: row.name,
+    role: row.role,
+    phoneNumber: row.phone_number,
+  };
 }
 
 export async function createPromptHistoryEntry(id, userId, prompt, output) {

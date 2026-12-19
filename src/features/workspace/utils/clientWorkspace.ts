@@ -1,5 +1,6 @@
 export const demoFreelancer = {
   code: "DEMO-FREELANCER",
+  mobileNumber: "9876543210",
   name: "Sample freelancer",
   description: "ScopeSeed demonstration workspace",
 };

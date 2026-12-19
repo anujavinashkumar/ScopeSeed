@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Copy from "lucide-react/icons/copy";
-import FolderPlus from "lucide-react/icons/folder-plus";
-import Inbox from "lucide-react/icons/inbox";
+import { ArrowRight, Copy, FolderPlus, Inbox } from "lucide-react";
+
+
+
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useProject } from "../../../shared/context/ProjectContext";
 import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
 import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
@@ -9,7 +9,7 @@ import { demoFreelancer } from "../utils/clientWorkspace";
 import { demoClient } from "../data/demoClient";
 import { sampleClientRequest, sampleRequestReport } from "../utils/professionalRequestHandoff";
 import { useWorkspaceMode } from "../context/WorkspaceModeContext";
-import { SampleClientReport } from "./SampleClientReport";
+import { SampleClientReport, SampleRequestHeader } from "./SampleClientReport";
 import "../styles/professional.css";
 
 export function ProfessionalWorkspace() {
@@ -18,7 +18,7 @@ export function ProfessionalWorkspace() {
   const { preferences } = useWorkspacePreferences();
   const { can, role } = useWorkingIdentity();
   const { mode, setMode } = useWorkspaceMode();
-  const sampleDetailsOnly = (role === "freelancer" || role === "developer") && !mode;
+  const sampleDetailsOnly = role === "freelancer" || (role === "developer" && !mode);
   const {
     project,
     analysisResult,
@@ -84,161 +84,51 @@ export function ProfessionalWorkspace() {
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            {availableRequest && matches ? (
-              <div className="professional-client-table">
+            {(() => {
+              const rows = [
+                ...(availableRequest && matches ? [{
+                  id: "current", name: client, mobile, title: project?.title,
+                  demo: isDemoClient,
+                  status: isDemoClient && role === "freelancer" ? (sampleReport ? "Analysis ready" : demoClient.status) : isDemoClient ? (demoRequestStatus === "pending" ? demoClient.status : demoRequestStatus) : project?.reviewStatus,
+                  view: () => navigate(role === "freelancer" && isDemoClient ? "/workspace/projects?request=sample" : "/workspace/projects?request=current"),
+                }] : []),
+                ...(!isSample && `${demoClient.name} ${demoClient.mobile} ${demoClient.project}`.toLowerCase().includes(search.trim().toLowerCase()) ? [{
+                  id: "sample", name: demoClient.name, mobile: demoClient.mobile, title: sampleReport?.title || demoClient.project,
+                  demo: true, status: sampleReport ? "Analysis ready" : demoClient.status,
+                  view: () => {
+                    if (sampleDetailsOnly) navigate("/workspace/projects?request=sample");
+                    else {
+                      setMode({ kind: "demo", role });
+                      navigate("/workspace/projects?request=current");
+                    }
+                  },
+                }] : []),
+              ];
+              return rows.length ? <div className="professional-client-table">
                 <table>
-                  <thead>
-                    <tr>
-                      <th>Client</th>
-                      <th>Mobile</th>
-                      <th>Project</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td data-label="Client">
-                        <div className="professional-client-identity">
-                          {isDemoClient && (
-                            <span
-                              className="professional-client-avatar"
-                              aria-hidden="true"
-                            >
-                              AS
-                            </span>
-                          )}
-                          <div>
-                            <strong>{client}</strong>
-                            {isDemoClient && (
-                              <span className="professional-demo-badge">
-                                Demo Client
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label="Mobile">{mobile}</td>
-                      <td data-label="Project">{project?.title}</td>
-                      <td data-label="Status">
-                        {isDemoClient
-                          ? demoRequestStatus === "pending"
-                            ? demoClient.status
-                            : demoRequestStatus
-                          : project?.reviewStatus}
-                      </td>
-                      <td data-label="Action">
-                        <Link
-                          className="workspace-secondary-action"
-                          to="/workspace/projects?request=current"
-                        >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  </tbody>
+                  <thead><tr>{["Client", "Mobile", "Project", "Status", "Action"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+                  <tbody>{rows.map(row => <tr key={row.id}>
+                    <td data-label="Client"><div className="professional-client-identity">
+                      <span className="professional-client-avatar" aria-hidden="true">{row.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("")}</span>
+                      <div><strong>{row.name}</strong>{row.demo && <span className="professional-demo-badge" title="Simulated request; no live AI or client messages">Demo</span>}</div>
+                    </div></td>
+                    <td data-label="Mobile">{row.mobile}</td>
+                    <td data-label="Project">{row.title}</td>
+                    <td data-label="Status">{row.status}</td>
+                    <td data-label="Action"><button type="button" className="workspace-secondary-action" onClick={row.view}>View Request</button></td>
+                  </tr>)}</tbody>
                 </table>
-              </div>
-            ) : (
-              <p>
-                {availableRequest
-                  ? "No matching requests."
-                  : "No client requests available."}
-              </p>
-            )}
-            {!isSample &&
-              `${demoClient.name} ${demoClient.mobile} ${demoClient.project}`
-                .toLowerCase()
-                .includes(search.trim().toLowerCase()) && (
-                <section
-                  aria-label="Demo client"
-                  className="professional-demo-section"
-                >
-                  <h2>Try the demo client</h2>
-                  <p>
-                    {sampleDetailsOnly
-                      ? "Sample data only. View the client project details; your real project stays unchanged."
-                      : "Sample data only. Opens an isolated workspace; your real project stays unchanged."}
-                  </p>
-                  <div className="professional-client-table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Client</th>
-                          <th>Mobile</th>
-                          <th>Project</th>
-                          <th>Status</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td data-label="Client">
-                            <div className="professional-client-identity">
-                              <span
-                                className="professional-client-avatar"
-                                aria-hidden="true"
-                              >
-                                AS
-                              </span>
-                              <div>
-                                <strong>{demoClient.name}</strong>
-                                <span className="professional-demo-badge">
-                                  Demo Client
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td data-label="Mobile">{demoClient.mobile}</td>
-                          <td data-label="Project">{demoClient.project}</td>
-                          <td data-label="Status">{demoClient.status}</td>
-                          <td data-label="Action">
-                            <button
-                              type="button"
-                              className="workspace-secondary-action"
-                              onClick={() => {
-                                if (sampleDetailsOnly) {
-                                  navigate("/workspace/projects?request=sample");
-                                } else {
-                                  setMode({ kind: "demo", role });
-                                  navigate("/workspace/projects?request=current");
-                                }
-                              }}
-                            >
-                              View
-                            </button>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
+              </div> : <p>No matching requests.</p>;
+            })()}
           </>
         ) : sampleSelected ? (
           <>
-            <Link className="workspace-secondary-action" to="/workspace/projects">
-              Back to Clients
-            </Link>
-            <h1>{demoClient.project}</h1>
-            <p>{demoClient.name} | {demoClient.mobile} | {demoClient.status}</p>
-            <span className="professional-demo-badge">Demo Client</span>
-            {sampleReport ? <SampleClientReport report={sampleReport} section={sampleSection} /> : <>
-              <nav className="workspace-sections" aria-label="Client request sections">
-                {["Requirements", "Questions", "Responses", "Changes"].map((label) => (
-                  <Link key={label} to={`/workspace/projects?request=sample&section=${label.toLowerCase()}`} aria-current={sampleSection === label.toLowerCase() ? "page" : undefined}>
-                    {label}
-                  </Link>
-                ))}
-              </nav>
-              {sampleSection === "requirements" ? <>
-                <h2>Original requirements</h2>
+            {!sampleReport && <SampleRequestHeader title={demoClient.project} />}
+            {sampleReport ? <SampleClientReport report={sampleReport} section={sampleSection} compact={role === "freelancer"} /> : <>
                 <pre className="professional-source">{demoClient.request}</pre>
                 <button type="button" className="workspace-new-button" onClick={() => navigate("/workspace/analyze", { state: { professionalRequest: sampleClientRequest } })}>
                   Analyze Request
                 </button>
-                <p className="freelancer-note">Sample client request. Your account and real projects stay unchanged.</p>
-              </> : <p>{sampleSection === "questions" ? "Analyze this request before reviewing clarification questions." : sampleSection === "responses" ? "No client responses recorded." : "No changes recorded for this sample request."}</p>}
             </>}
           </>
         ) : project && availableRequest ? (
@@ -299,7 +189,7 @@ export function ProfessionalWorkspace() {
             placeholder="Project or client name"
           />
         </label>
-        {sampleReport && <p><Link className="workspace-secondary-action" to="/workspace/projects?request=sample&section=requirements">Review predefined sample analysis: {sampleReport.title}</Link></p>}
+        {sampleReport && <p><Link className="workspace-secondary-action" to="/workspace/projects?request=sample&section=requirements">View request: {sampleReport.title}</Link></p>}
         {analysisResult && project && matches ? (
           <div className="professional-client-table">
             <table>
@@ -443,14 +333,14 @@ export function ProfessionalWorkspace() {
         <section className="client-section">
           <h2>Pending actions</h2>
           <ul className="client-next">
-            {awaiting > 0 && (
+            {analysisResult && awaiting > 0 && (
               <li>
                 <Link to="/workspace/questions">
                   Review {awaiting} unanswered questions
                 </Link>
               </li>
             )}
-            {responses.length > 0 && (
+            {analysisResult && responses.length > 0 && (
               <li>
                 <Link to="/workspace/responses">
                   Review {responses.length} recorded answers
@@ -502,18 +392,7 @@ export function ProfessionalRequestContext() {
           ? demoClient.mobile
           : "Mobile not supplied"}
       </p>
-      <nav className="workspace-sections" aria-label="Client request sections">
-        {[
-          ["Requirements", "projects"],
-          ["Questions", "questions"],
-          ["Responses", "responses"],
-          ["Changes", "changes"],
-        ].map(([label, route]) => (
-          <NavLink key={route} to={`/workspace/${route}?request=current`} end>
-            {label}
-          </NavLink>
-        ))}
-      </nav>
+
     </section>
   );
 }

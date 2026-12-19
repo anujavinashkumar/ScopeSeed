@@ -1,4 +1,10 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import {
+  Component,
+  useEffect,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import { usePWA } from "../context/PWAContext";
 
 export function UnhandledErrorNotice() {
@@ -54,6 +60,12 @@ export class FrontendErrorBoundary extends Component<
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Unhandled React rendering error.", {
+      error,
+      componentStack: info.componentStack,
+    });
   }
   render() {
     if (!this.state.failed) return this.props.children;

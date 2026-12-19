@@ -73,23 +73,13 @@ const RequirementReview = lazy(() =>
   })),
 );
 const ProjectBrief = lazy(() =>
-  import("../features/workspace/pages/ProjectBrief").then((module) => ({
-    default: module.ProjectBrief,
-  })),
-);
-const Deliverables = lazy(() =>
-  import("../features/workspace/pages/Deliverables").then((module) => ({
-    default: module.Deliverables,
+  import("../features/workspace/pages/ProjectBriefWorkflow").then((module) => ({
+    default: module.ProjectBriefWorkflow,
   })),
 );
 const ClientQuestions = lazy(() =>
   import("../features/workspace/pages/ClientQuestions").then((module) => ({
     default: module.ClientQuestions,
-  })),
-);
-const ReviewAndCopy = lazy(() =>
-  import("../features/workspace/pages/ReviewAndCopy").then((module) => ({
-    default: module.ReviewAndCopy,
   })),
 );
 const Settings = lazy(() =>
@@ -136,11 +126,11 @@ export function App() {
             <Route path="analyze" element={<RequestAnalyzer />} />
             <Route path="requirements" element={<RequirementReview />} />
             <Route path="brief" element={<ProjectBrief />} />
-            <Route path="deliverables" element={<Deliverables />} />
+            <Route path="deliverables" element={<Navigate to="/workspace/brief#deliverables" replace />} />
             <Route path="questions" element={<ClientQuestions />} />
-            <Route path="decisions" element={<ClientQuestions />} />
-            <Route path="responses" element={<ClientQuestions />} />
-            <Route path="review" element={<ReviewAndCopy />} />
+            <Route path="decisions" element={<Navigate to="/workspace/questions" replace />} />
+            <Route path="responses" element={<Navigate to="/workspace/questions" replace />} />
+            <Route path="review" element={<Navigate to="/workspace/brief#review" replace />} />
             <Route path="settings" element={<Settings />} />
             <Route
               path="projects"

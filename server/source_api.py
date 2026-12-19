@@ -186,6 +186,7 @@ def prompt_history_pdf(request: PromptHistoryPdfRequest):
         Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
         Path(r"C:\Windows\Fonts\Nirmala.ttf"),
         Path(r"C:\Windows\Fonts\Mangal.ttf"),
+        Path(r"C:\Windows\Fonts\arial.ttf"),
     )
     font_path = next((path for path in font_paths if path.is_file()), None)
     font_family = "Helvetica"

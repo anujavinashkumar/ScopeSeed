@@ -1,12 +1,12 @@
 import { MicInput, MicTextarea } from "../components/MicField";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ReportLink as Link, ReportNavigation } from "../components/ReportNavigation";
-import AlertCircle from "lucide-react/icons/alert-circle";
-import ArrowLeft from "lucide-react/icons/arrow-left";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import Clipboard from "lucide-react/icons/clipboard";
-import RotateCcw from "lucide-react/icons/rotate-ccw";
-import X from "lucide-react/icons/x";
+import { AlertCircle, ArrowLeft, ArrowRight, Clipboard, RotateCcw, X } from "lucide-react";
+
+
+
+
+
 import {
   projectExamples,
   type Finding,
@@ -131,7 +131,7 @@ const pendingBriefEdits = new WeakMap<
   }
 >();
 
-export function ProjectBrief() {
+export function ProjectBrief({ embedded = false }: { embedded?: boolean }) {
   const { config, can } = useWorkingIdentity();
   const canEditBrief = can("editProfessionalBrief");
   const {
@@ -365,18 +365,7 @@ export function ProjectBrief() {
 
   return (
     <div className="project-brief">
-      <ReportNavigation />
-      <ol className="brief-workflow" aria-label="Project workflow">
-        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
-          <li
-            key={stage}
-            className={stage === "Brief" ? "current" : ""}
-            aria-current={stage === "Brief" ? "step" : undefined}
-          >
-            {stage}
-          </li>
-        ))}
-      </ol>
+      {!embedded && <ReportNavigation />}
 
       <header className="brief-heading">
         <div>
@@ -385,7 +374,7 @@ export function ProjectBrief() {
               ? "AI analysis"
               : "Predefined demonstration"}
           </span>
-          <h1>Turn understanding into action.</h1>
+          <h1>Project Brief</h1>
           <p>Refine your project brief using reviewed requirements.</p>
           <p className="role-page-guidance">{config.pageGuidance.brief}</p>
         </div>
@@ -617,7 +606,7 @@ export function ProjectBrief() {
         </aside>
       </div>
 
-      <footer className="brief-next">
+      {!embedded && (<footer className="brief-next">
         <Link
           className="workspace-secondary-action"
           to="/workspace/requirements"
@@ -629,7 +618,7 @@ export function ProjectBrief() {
           Continue to Deliverables
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
-      </footer>
+      </footer>)}
 
       <dialog
         ref={resetDialog}

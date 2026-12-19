@@ -2,13 +2,18 @@ import { createContext } from "react";
 
 export const SampleReportContext = createContext(false);
 export const reportSections = [
-  ["Requirements", "requirements"],
+  ["Analysis", "requirements"],
   ["Questions", "questions"],
   ["Project Brief", "brief"],
-  ["Deliverables", "deliverables"],
-  ["Review & Copy", "review"],
 ] as const;
 
 export function sampleReportHref(section: string) {
   return `/workspace/projects?request=sample&section=${section}`;
 }
+
+export const SampleConversationContext = createContext<{
+  questionsAsked: boolean;
+  responsesVisible: boolean;
+  askQuestions: () => void;
+  showResponses: () => string | undefined;
+} | null>(null);
