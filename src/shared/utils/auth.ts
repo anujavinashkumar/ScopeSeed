@@ -110,3 +110,9 @@ export async function requestPasswordReset(email: string) {
     throw new Error("Password recovery is not connected yet.");
   await request("forgot-password", { email });
 }
+
+export async function resetPassword(token: string, password: string) {
+  if (!passwordResetAvailable)
+    throw new Error("Password recovery is not connected yet.");
+  await request("reset-password", { token, password });
+}
