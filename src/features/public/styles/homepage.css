@@ -2834,31 +2834,6 @@ body {
   box-shadow: 0 8px 24px rgb(16 27 36 / 10%);
   background: var(--surface);
 }
-.home-video-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  padding-top: 8px;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.home-video-tools label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.home-video-tools select,
-.home-video-tools button {
-  min-height: 36px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  padding: 4px 8px;
-  font: inherit;
-}
 @media (max-width: 767px) {
   .hero .hero-top {
     gap: 24px;

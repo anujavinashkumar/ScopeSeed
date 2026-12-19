@@ -276,7 +276,7 @@ export function RequirementReview() {
         ))}
       </section>}
 
-      <div className={role === "freelancer" ? "analysis-board-toolbar" : undefined}>
+      <div className={role === "freelancer" ? "analysis-board-toolbar" : undefined} style={role === "freelancer" ? undefined : { display: "contents" }}>
       <div className="requirement-tools">
         <label className="requirement-search">
           <Search size={17} aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import heroVideo from "../../../../../images/Hero.mp4";
 
 import heroPoster from "../../../../../images/Hero-poster.jpg";
@@ -9,7 +9,6 @@ type Connection = EventTarget & { saveData?: boolean };
 
 export function HomeVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [speed, setSpeed] = useState(1.5);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -111,42 +110,10 @@ export function HomeVideo() {
             muted
             preload="metadata"
             aria-label="See why clarity matters"
-            onRateChange={(event) => setSpeed(event.currentTarget.playbackRate)}
           >
             Your browser does not support video.{" "}
             <a href={heroVideo}>Open the video</a>.
           </video>
-          <div className="home-video-tools">
-            <label>
-              Playback speed
-              <select
-                aria-label="Video playback speed"
-                value={speed}
-                onChange={(event) => {
-                  if (videoRef.current)
-                    videoRef.current.playbackRate = Number(event.target.value);
-                }}
-              >
-                {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}×
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={() => {
-                const video = videoRef.current;
-                if (video) {
-                  video.currentTime = 0;
-                  void video.play().catch(() => video.focus());
-                }
-              }}
-            >
-              Play from start
-            </button>
-          </div>
         </div>
       </HomeReveal>
       <HomeReveal delay={100}>

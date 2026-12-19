@@ -423,3 +423,16 @@
   align-self: start;
   padding-bottom: 16px;
 }
+
+/* Keep the logo and project title clear of controls on narrow phones. */
+@media (max-width: 425px) {
+  .workspace-app .workspace-topbar {
+    flex-wrap: wrap;
+  }
+  .workspace-app .workspace-page-context {
+    flex: 1 1 calc(100% - 48px);
+  }
+  .workspace-app .workspace-topbar-actions {
+    margin-left: auto;
+  }
+}
