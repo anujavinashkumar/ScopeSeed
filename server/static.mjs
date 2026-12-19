@@ -51,7 +51,9 @@ export async function serveStatic(request, response, directory = root) {
       "content-length": body.length,
       "cache-control": fingerprintedAsset
         ? "public, max-age=31536000, immutable"
-        : "no-cache",
+        : /^\/assets\/|^\/(icons|manifest|favicon)/.test(pathname)
+          ? "public, max-age=3600"
+          : "no-cache",
       "x-content-type-options": "nosniff",
     });
     response.end(request.method === "HEAD" ? undefined : body);

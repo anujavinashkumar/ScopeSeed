@@ -6,7 +6,7 @@ import { routes } from "../../../app/routes";
 import { resetPassword } from "../../../shared/utils/auth";
 import "../styles/auth.css";
 
-const RESET_PASSWORD_PATTERN = /^[A-Za-z0-9@#!]{8,16}$/;
+const RESET_PASSWORD_PATTERN = /^[A-Za-z0-9@#!]{1,25}$/;
 
 export function PasswordReset() {
   const location = useLocation();
@@ -36,7 +36,7 @@ export function PasswordReset() {
     }
     if (!RESET_PASSWORD_PATTERN.test(password)) {
       setError(
-        "Use 8–16 characters with letters, numbers, and only @, #, or !.",
+        "Use 1–25 characters with letters, numbers, and only @, #, or !.",
       );
       return;
     }
@@ -114,8 +114,8 @@ export function PasswordReset() {
                     name="password"
                     type="password"
                     autoComplete="new-password"
-                    minLength={8}
-                    maxLength={16}
+                    minLength={1}
+                    maxLength={25}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     required
@@ -131,8 +131,8 @@ export function PasswordReset() {
                     name="confirmPassword"
                     type="password"
                     autoComplete="new-password"
-                    minLength={8}
-                    maxLength={16}
+                    minLength={1}
+                    maxLength={25}
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     required

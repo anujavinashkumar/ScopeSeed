@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, win32 } from "node:path";
 
 export function resolvePythonExecutable(
   root,
@@ -8,7 +8,14 @@ export function resolvePythonExecutable(
     platform = process.platform,
   } = {},
 ) {
-  if (pythonExecutable) return pythonExecutable;
+  const isConfiguredPath =
+    pythonExecutable &&
+    (platform === "win32"
+      ? win32.isAbsolute(pythonExecutable)
+      : isAbsolute(pythonExecutable));
+  if (pythonExecutable && (!isConfiguredPath || existsSync(pythonExecutable))) {
+    return pythonExecutable;
+  }
 
   const virtualEnvironmentPython = join(
     root,

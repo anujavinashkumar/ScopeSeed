@@ -12,6 +12,11 @@ const WorkspaceBoundary = lazy(() =>
     default: module.WorkspaceBoundary,
   })),
 );
+const PasswordReset = lazy(() =>
+  import("../features/auth/pages/PasswordReset").then((module) => ({
+    default: module.PasswordReset,
+  })),
+);
 const AuthDemoPage = lazy(() =>
   import("../features/auth/pages/AuthDemoPage").then((module) => ({
     default: module.AuthDemoPage,
@@ -50,6 +55,11 @@ const Help = lazy(() =>
 const Report = lazy(() =>
   import("../features/public/pages/Report").then((module) => ({
     default: module.Report,
+  })),
+);
+const ClientAnswerPage = lazy(() =>
+  import("../features/public/pages/ClientAnswerPage").then((module) => ({
+    default: module.ClientAnswerPage,
   })),
 );
 const NotFound = lazy(() =>
@@ -112,6 +122,10 @@ export function App() {
             path={routes.register.href}
             element={<AuthDemoPage key="register" mode="register" />}
           />
+          <Route
+            path={routes.resetPassword.href}
+            element={<PasswordReset />}
+          />
           <Route path="/welcome" element={<Navigate to="/login" replace />} />
           <Route path="/demo" element={<DemoEntryRedirect />} />
           {import.meta.env.DEV && (
@@ -168,6 +182,7 @@ export function App() {
             <Route path={routes.download.href} element={<Download />} />
             <Route path={routes.help.href} element={<Help />} />
             <Route path={routes.report.href} element={<Report />} />
+            <Route path={routes.ask.href} element={<ClientAnswerPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

@@ -1,14 +1,16 @@
 # Frontend authentication boundary
 
-`src/utils/auth.ts` is the only account API adapter. No credentials or account records are persisted by the frontend. Password login and registration use server-verified credentials and secure HttpOnly cookie sessions. Existing legacy browser keys are ignored.
+`src/shared/utils/auth.ts` is the only account API adapter. No credentials or account records are persisted by the frontend. Password login and registration use server-verified credentials and secure HttpOnly cookie sessions. Existing legacy browser keys are ignored.
 
 Configure `VITE_AUTH_API_BASE=/api/auth` for password authentication.
 
 Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account, session, and prompt-history tables are created on server
 startup.
 
-Password recovery sends one-time links through Resend. Configure
+The login page exposes password recovery whenever `VITE_AUTH_API_BASE` is
+configured. Password recovery sends one-time links through Resend. Configure
 `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `APP_ORIGIN` in the server environment.
+Without the email settings, the API reports that recovery is unavailable.
 The reset token is stored as a SHA-256 hash, expires after 30 minutes, can be
 used once, and invalidates existing sessions when redeemed. Reset requests
 return a generic response to avoid revealing whether an email has an account.
@@ -21,11 +23,15 @@ For internal/external failover configuration, set both:
 - `DATABASE_EXTERNAL_URL`: external PostgreSQL hostname. Used when the internal URL is unreachable.
 - `DATABASE_URL`: legacy fallback URL; it is used outside Render when neither of the specific variables is set.
 
-- `POST /register`: `{ email, password, name, role?, mobileNumber? }`; creates the account and establishes a secure HttpOnly cookie session. Freelancer/developer registration may include an optional 10-digit Indian mobile number, stored with the `+91` country code.
+- `POST /register`: `{ email, password, name, role?, mobileNumber }`; requires a valid 10-digit Indian mobile number for every account type, stored with the `+91` country code. Creates the account and establishes a secure HttpOnly cookie session.
 - `POST /login`: `{ email, password }`; verifies credentials and establishes a secure HttpOnly cookie session.
 - `GET /session`: `{ user: { id, role } }`; return 401 for guests. The frontend verifies this after login/registration and before bypassing the guest allowance. Browser flags are never authentication.
 - `POST /forgot-password`: `{ email }`; sends a one-time reset link when an account exists and the email provider is configured.
 - `POST /reset-password`: `{ token, password }`; updates the password and invalidates the reset token and existing sessions.
+- `GET /api/client-requests`: returns a client's submissions or the prompts assigned to a developer.
+- `POST /api/client-requests`: submits a prompt to the client's connected developer.
+- `PATCH /api/client-requests/:id/reply`: lets the assigned developer reply; clients see the reply in their dashboard.
+- Internal `POST /phone/normalize`: `{ mobileNumber }`; the FastAPI source service validates Indian numbers with Python `phonenumbers` and returns E.164 format for registration and developer lookup.
 
 When `DATABASE_URL` is unset, the server uses process-memory storage for local development. This fallback is lost on restart and is not shared across replicas.
 

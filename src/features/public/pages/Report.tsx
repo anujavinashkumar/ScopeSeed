@@ -12,23 +12,40 @@ import { routes } from "../../../app/routes";
 import { AnalysisLoadingAnimation } from "../../../shared/components/AnalysisLoadingAnimation";
 import { PromptScoreboard } from "../../../shared/components/PromptScoreboard";
 import { analyzeUpdatedPrompt } from "../../../shared/utils/analyzePrompt";
+import { analyzeRequestRulesOnly } from "../../../shared/utils/rulesOnlyAnalysis";
+import {
+  createClientQuestionToken,
+  parseClientAnswerCode,
+  type SharedClientQuestion,
+} from "../../../shared/utils/clientAnswerLinks";
 import {
   findHighlightRanges,
   isPromptAnalysis,
   type AnalysisHighlight,
+  type AnalysisQuestion,
   type ClarificationAnswer,
   type Evidence,
   type FindingCategory,
   type PromptAnalysis,
 } from "../../../shared/utils/promptReport";
+import { RequestAnalyzer } from "../../workspace/pages/RequestAnalyzer";
+import { ReportWorkProducts } from "../components/ReportWorkProducts";
+import {
+  createSavedBrief,
+  readSavedBriefs,
+  reportDataSignature,
+  writeSavedBriefs,
+  type SavedBrief,
+} from "../utils/reportLibrary";
 import "../styles/report.css";
 
-type ReportData = {
+export type ReportData = {
   requestText: string;
   references: string[];
   sourceFileName: string | null;
   clarificationAnswers: ClarificationAnswer[];
   analysis: PromptAnalysis;
+  analysisMode?: "ai" | "rules";
 };
 
 type DisplayFinding = {
@@ -67,6 +84,9 @@ function isClarificationAnswer(value: unknown): value is ClarificationAnswer {
 }
 
 function readReportData(value: unknown): ReportData | null {
+  if (isRecord(value) && "savedReport" in value) {
+    return readReportData(value.savedReport);
+  }
   if (
     !isRecord(value) ||
     typeof value.requestText !== "string" ||
@@ -83,7 +103,10 @@ function readReportData(value: unknown): ReportData | null {
     !Array.isArray(clarificationAnswers) ||
     !clarificationAnswers.every(isClarificationAnswer) ||
     !isPromptAnalysis(value.analysis, clarificationAnswers) ||
-    value.analysis.original_request !== value.requestText
+    value.analysis.original_request !== value.requestText ||
+    (value.analysisMode !== undefined &&
+      value.analysisMode !== "ai" &&
+      value.analysisMode !== "rules")
   ) {
     return null;
   }
@@ -94,6 +117,7 @@ function readReportData(value: unknown): ReportData | null {
     sourceFileName: value.sourceFileName,
     clarificationAnswers,
     analysis: value.analysis,
+    analysisMode: value.analysisMode,
   };
 }
 
@@ -503,6 +527,15 @@ function completeReportText(data: ReportData) {
   return [
     analysis.goal,
     `Readiness: ${analysis.readiness}`,
+    "PROJECT BRIEF",
+    ...analysis.brief.map((item) => `${item.label}: ${item.value}`),
+    "DELIVERABLES",
+    ...analysis.deliverables.flatMap((item) => [
+      `${item.title} (${item.status}): ${item.detail}`,
+      ...item.acceptance_criteria.map(
+        (criterion) => `- ${criterion.status}: ${criterion.check}`,
+      ),
+    ]),
     "ORIGINAL REQUEST",
     data.requestText,
     "REFERENCES",
@@ -521,9 +554,157 @@ function completeReportText(data: ReportData) {
   ].join("\n\n");
 }
 
+function reportFindingLabels(analysis: PromptAnalysis) {
+  return [
+    ...analysis.confirmed.map((finding) => `Confirmed: ${finding.title}`),
+    ...analysis.unclear.map((finding) => `Unclear: ${finding.title}`),
+    ...analysis.missing.map((finding) => `Missing: ${finding.title}`),
+  ];
+}
+
+function SavedBriefsPanel({
+  briefs,
+  currentData,
+  error,
+  status,
+  onSave,
+  onOpen,
+  onDelete,
+}: {
+  briefs: SavedBrief[];
+  currentData: ReportData | null;
+  error: string;
+  status: string;
+  onSave: () => void;
+  onOpen: (brief: SavedBrief) => void;
+  onDelete: (brief: SavedBrief) => void;
+}) {
+  const [compareId, setCompareId] = useState("");
+  const comparison = briefs.find((brief) => brief.id === compareId);
+  const previousLabels = comparison
+    ? new Set(reportFindingLabels(comparison.data.analysis))
+    : new Set<string>();
+  const currentLabels = currentData
+    ? new Set(reportFindingLabels(currentData.analysis))
+    : new Set<string>();
+  const added = [...currentLabels].filter((label) => !previousLabels.has(label));
+  const removed = [...previousLabels].filter((label) => !currentLabels.has(label));
+
+  return (
+    <section className="report-library" aria-labelledby="report-library-title">
+      <div className="report-library-heading">
+        <div>
+          <h2 id="report-library-title">Saved briefs</h2>
+          <p>
+            Saved in this browser only. They include the request text and
+            answers; delete entries you no longer need.
+          </p>
+        </div>
+        <span className="report-library-count">
+          {briefs.length} {briefs.length === 1 ? "brief" : "briefs"}
+        </span>
+      </div>
+      {currentData ? (
+        <button
+          className="button secondary"
+          type="button"
+          onClick={onSave}
+          disabled={Boolean(error)}
+          title={error || undefined}
+        >
+          Save this brief version
+        </button>
+      ) : null}
+      {status ? (
+        <p className="report-follow-up-status" role="status">
+          {status}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="report-follow-up-status error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {briefs.length ? (
+        <ul className="report-library-list">
+          {briefs.map((brief) => (
+            <li key={brief.id}>
+              <div>
+                <strong>{brief.title}</strong>
+                <span>
+                  {new Date(brief.savedAt).toLocaleString()} ·{" "}
+                  {brief.data.analysis.readiness.replaceAll("_", " ")}
+                </span>
+              </div>
+              <div className="report-library-actions">
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={() => onOpen(brief)}
+                >
+                  Open
+                </button>
+                <button
+                  className="button secondary"
+                  type="button"
+                  disabled={!currentData}
+                  onClick={() => setCompareId(brief.id)}
+                >
+                  Compare
+                </button>
+                <button
+                  className="report-remove-action"
+                  type="button"
+                  onClick={() => onDelete(brief)}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="report-empty-message">
+          Save a report version to keep it available in this browser.
+        </p>
+      )}
+      {comparison && currentData ? (
+        <div className="report-comparison" aria-live="polite">
+          <h3>Changes from “{comparison.title}” to the current brief</h3>
+          <p>
+            {added.length} finding{added.length === 1 ? "" : "s"} added and{" "}
+            {removed.length} removed.
+          </p>
+          {added.length ? (
+            <p>
+              <strong>Added:</strong> {added.join(" · ")}
+            </p>
+          ) : null}
+          {removed.length ? (
+            <p>
+              <strong>Removed:</strong> {removed.join(" · ")}
+            </p>
+          ) : null}
+          {!added.length && !removed.length ? (
+            <p>Finding titles are unchanged between these reports.</p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function Report() {
-  const { setMode } = useWorkspaceMode();
   const location = useLocation();
+  return <ReportPage key={location.key} location={location} />;
+}
+
+function ReportPage({
+  location,
+}: {
+  location: ReturnType<typeof useLocation>;
+}) {
+  const { setMode } = useWorkspaceMode();
   const navigate = useNavigate();
   const {
     importAnalysis,
@@ -533,7 +714,8 @@ export function Report() {
     deliverables,
     clientQuestions,
   } = useProject();
-  const data = readReportData(location.state);
+  const routeData = readReportData(location.state);
+  const data = routeData;
   const [answerValues, setAnswerValues] = useState<Record<string, string>>({});
   const [copyStatus, setCopyStatus] = useState("");
   const [reportCopyStatus, setReportCopyStatus] = useState("");
@@ -543,9 +725,78 @@ export function Report() {
   const submittingAnswers = useRef(false);
   const [followUpReport, setFollowUpReport] = useState<ReportData | null>(null);
   const [selection, setSelection] = useState<ReportSelection | null>(null);
+  const [questionOverrides, setQuestionOverrides] = useState<
+    AnalysisQuestion[] | null
+  >(null);
+  const [newQuestion, setNewQuestion] = useState("");
+  const [clientShareLink, setClientShareLink] = useState("");
+  const [clientReplyCode, setClientReplyCode] = useState("");
+  const [clientReplyStatus, setClientReplyStatus] = useState("");
+  const [clientReplyError, setClientReplyError] = useState("");
   const [dismissedFindingIds, setDismissedFindingIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [libraryInitial] = useState(() => {
+    try {
+      return { briefs: readSavedBriefs(), error: "" };
+    } catch (error) {
+      return {
+        briefs: [],
+        error:
+          error instanceof Error
+            ? error.message
+            : "Saved briefs could not be loaded.",
+      };
+    }
+  });
+  const [savedBriefs, setSavedBriefs] = useState(libraryInitial.briefs);
+  const [libraryError, setLibraryError] = useState(libraryInitial.error);
+  const [libraryStatus, setLibraryStatus] = useState("");
+
+  function openSavedBrief(brief: SavedBrief) {
+    navigate(location.pathname, {
+      replace: true,
+      state: { savedReport: brief.data },
+    });
+  }
+
+  function deleteSavedBrief(brief: SavedBrief) {
+    const next = savedBriefs.filter((item) => item.id !== brief.id);
+    try {
+      writeSavedBriefs(next);
+      setSavedBriefs(next);
+      setLibraryError("");
+      setLibraryStatus("Saved brief deleted.");
+    } catch (error) {
+      setLibraryError(
+        error instanceof Error ? error.message : "The brief could not be deleted.",
+      );
+    }
+  }
+
+  function saveCurrentBrief(currentData: ReportData) {
+    if (libraryError) return;
+    const signature = reportDataSignature(currentData);
+    if (
+      savedBriefs.some(
+        (brief) => reportDataSignature(brief.data) === signature,
+      )
+    ) {
+      setLibraryStatus("This exact brief version is already saved.");
+      return;
+    }
+    const next = [createSavedBrief(currentData), ...savedBriefs].slice(0, 12);
+    try {
+      writeSavedBriefs(next);
+      setSavedBriefs(next);
+      setLibraryError("");
+      setLibraryStatus("Brief version saved in this browser.");
+    } catch (error) {
+      setLibraryError(
+        error instanceof Error ? error.message : "The brief could not be saved.",
+      );
+    }
+  }
 
   useEffect(() => {
     if (!Object.values(answerValues).some((value) => value.trim())) return;
@@ -559,13 +810,28 @@ export function Report() {
 
   if (!data) {
     return (
-      <section className="container report-empty-page">
-        <h1>Report unavailable</h1>
-        <p>Submit a prompt from the home page to create a report.</p>
-        <Link className="button primary" to={routes.home.href}>
-          Return to home
-        </Link>
-      </section>
+      <div className="container report-page">
+        <header className="page-intro">
+          <span className="eyebrow">BriefReady workflow</span>
+          <h1>
+            Understand before <em>you build.</em>
+          </h1>
+          <p>
+            Start with a single request or paste a client conversation. Choose
+            an AI reading pass or keep the review local with basic rules.
+          </p>
+        </header>
+        <SavedBriefsPanel
+          briefs={savedBriefs}
+          currentData={null}
+          error={libraryError}
+          status={libraryStatus}
+          onSave={() => {}}
+          onOpen={openSavedBrief}
+          onDelete={deleteSavedBrief}
+        />
+        <RequestAnalyzer />
+      </div>
     );
   }
 
@@ -580,7 +846,8 @@ export function Report() {
       question.finding_ids.some((id) => !dismissedFindingIds.has(id)) &&
       !recordedQuestionIds.has(question.id),
   );
-  const questionsForCopy = suggestedQuestions
+  const questionsForReport = questionOverrides ?? suggestedQuestions;
+  const questionsForCopy = questionsForReport
     .map((question, index) => `${index + 1}. ${question.question}`)
     .join("\n");
   const answeredCount = currentReport.clarificationAnswers.length;
@@ -599,17 +866,140 @@ export function Report() {
     }
   }
 
+  function updateQuestion(
+    questionId: string,
+    update: (question: AnalysisQuestion) => AnalysisQuestion,
+  ) {
+    setQuestionOverrides((current) =>
+      (current ?? suggestedQuestions).map((question) =>
+        question.id === questionId ? update(question) : question,
+      ),
+    );
+  }
+
+  function addQuestion() {
+    const text = newQuestion.trim();
+    if (!text) {
+      setClientReplyError("Enter a question before adding it.");
+      return;
+    }
+    let questionNumber = questionsForReport.length + 1;
+    while (
+      questionsForReport.some(
+        (question) => question.id === `manual-${questionNumber}`,
+      )
+    ) {
+      questionNumber += 1;
+    }
+    const question: AnalysisQuestion = {
+      id: `manual-${questionNumber}`,
+      finding_ids: [],
+      question: text,
+      required: false,
+      priority: "medium",
+      options: [],
+      condition: null,
+    };
+    setQuestionOverrides((current) => [
+      ...(current ?? suggestedQuestions),
+      question,
+    ]);
+    setNewQuestion("");
+    setClientReplyError("");
+  }
+
+  function moveQuestion(questionId: string, direction: -1 | 1) {
+    setQuestionOverrides((current) => {
+      const next = [...(current ?? suggestedQuestions)];
+      const index = next.findIndex((question) => question.id === questionId);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= next.length) return next;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  async function createClientLink() {
+    try {
+      const questions: SharedClientQuestion[] = questionsForReport.map(
+        ({ id, question, required, options }) => ({
+          id,
+          question,
+          required,
+          options,
+        }),
+      );
+      const token = createClientQuestionToken(
+        currentReport.analysis.goal,
+        questions,
+      );
+      const url = `${window.location.origin}${routes.ask.href}#${token}`;
+      setClientShareLink(url);
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard access is unavailable.");
+        }
+        await navigator.clipboard.writeText(url);
+        setClientReplyStatus("Client answer link copied.");
+      } catch {
+        setClientReplyStatus("Link ready. Select and copy it below.");
+      }
+      setClientReplyError("");
+    } catch (error) {
+      setClientReplyError(
+        error instanceof Error ? error.message : "The client link could not be created.",
+      );
+    }
+  }
+
+  function importClientReply() {
+    try {
+      const payload = parseClientAnswerCode(clientReplyCode);
+      const questionsById = new Map(
+        questionsForReport.map((question) => [question.id, question]),
+      );
+      if (
+        payload.answers.some((answer) => {
+          const question = questionsById.get(answer.questionId);
+          return !question || question.question !== answer.question;
+        })
+      ) {
+        throw new Error(
+          "This code does not match the current question list. Reopen the original report or review the client’s answers manually.",
+        );
+      }
+      setAnswerValues((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          payload.answers.map((answer) => [answer.questionId, answer.text]),
+        ),
+      }));
+      setClientReplyStatus(
+        `${payload.answers.length} answer${payload.answers.length === 1 ? "" : "s"} loaded. Review them before submitting.`,
+      );
+      setClientReplyError("");
+    } catch (error) {
+      setClientReplyError(
+        error instanceof Error ? error.message : "The response code is invalid.",
+      );
+      setClientReplyStatus("");
+    }
+  }
+
   async function submitAnswers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submittingAnswers.current) return;
-    if (!navigator.onLine) {
+    if (
+      currentReport.analysisMode !== "rules" &&
+      !navigator.onLine
+    ) {
       setSubmitError(
         "Reanalysis requires a connection. Your answers are kept here; reconnect and retry.",
       );
       return;
     }
     const newAnswers: ClarificationAnswer[] = [];
-    for (const question of suggestedQuestions) {
+    for (const question of questionsForReport) {
       const text = answerValues[question.id]?.trim();
       if (text) {
         newAnswers.push({
@@ -624,6 +1014,10 @@ export function Report() {
       setSubmitError("Answer at least one question before submitting.");
       return;
     }
+    if (questionsForReport.some((question) => !question.question.trim())) {
+      setSubmitError("Finish editing or remove any blank questions before submitting.");
+      return;
+    }
 
     const clarificationAnswers = [
       ...currentReport.clarificationAnswers,
@@ -633,17 +1027,24 @@ export function Report() {
     submittingAnswers.current = true;
     setIsSubmittingAnswers(true);
     try {
-      const analysis = await analyzeUpdatedPrompt(
-        reportData.requestText,
-        clarificationAnswers,
-      );
+      const analysis =
+        currentReport.analysisMode === "rules"
+          ? analyzeRequestRulesOnly(reportData.requestText, clarificationAnswers)
+          : await analyzeUpdatedPrompt(
+              reportData.requestText,
+              clarificationAnswers,
+            );
       setFollowUpReport({
         ...reportData,
         clarificationAnswers,
         analysis,
+        analysisMode: currentReport.analysisMode ?? "ai",
       });
       setAnswerValues({});
       setSelection(null);
+      setQuestionOverrides(null);
+      setClientReplyStatus("");
+      setClientReplyError("");
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -681,8 +1082,30 @@ export function Report() {
         </p>
       </header>
 
+      <SavedBriefsPanel
+        briefs={savedBriefs}
+        currentData={currentReport}
+        error={libraryError}
+        status={libraryStatus}
+        onSave={() => saveCurrentBrief(currentReport)}
+        onOpen={openSavedBrief}
+        onDelete={deleteSavedBrief}
+      />
+
+      <details className="report-new-analysis">
+        <summary>Analyze an updated request</summary>
+        <RequestAnalyzer />
+      </details>
+
+      {currentReport.analysisMode === "rules" ? (
+        <p className="report-local-review-note" role="note">
+          Local rules-only review: request text was not sent to an AI provider.
+          This basic review may miss context; verify every finding yourself.
+        </p>
+      ) : null}
+
       <AnalysisReport
-        data={data}
+        data={reportData}
         heading="Project brief analysis"
         idPrefix="user-input"
         reportKey="user-input"
@@ -714,40 +1137,41 @@ export function Report() {
         />
       ) : null}
 
-      {suggestedQuestions.length ? (
-        <section
-          className="report-follow-up"
-          aria-labelledby="report-follow-up-title"
-          aria-busy={isSubmittingAnswers}
-        >
-          <div className="report-follow-up-heading">
-            <div>
-              <h2 id="report-follow-up-title">Answer open questions</h2>
-              <p>
-                Questions still open for the latest brief. Your answers will
-                update the brief and remove resolved questions.
-              </p>
-            </div>
+      <section
+        className="report-follow-up"
+        aria-labelledby="report-follow-up-title"
+        aria-busy={isSubmittingAnswers}
+      >
+        <div className="report-follow-up-heading">
+          <div>
+            <h2 id="report-follow-up-title">Manage questions and answers</h2>
+            <p>
+              Edit, add, remove, and reorder questions. Share only the questions
+              with a client, then paste their response code here.
+            </p>
           </div>
-          <div className="report-follow-up-grid">
-            <section
-              className="report-follow-up-panel"
-              aria-labelledby="report-suggested-questions-title"
-            >
-              <div className="report-follow-up-panel-heading">
-                <h3 id="report-suggested-questions-title">
-                  Questions from the brief
-                </h3>
-                <button
-                  className="button secondary report-copy-questions"
-                  type="button"
-                  onClick={copySuggestedQuestions}
-                >
-                  Copy all questions
-                </button>
-              </div>
+        </div>
+        <div className="report-follow-up-grid">
+          <section
+            className="report-follow-up-panel"
+            aria-labelledby="report-suggested-questions-title"
+          >
+            <div className="report-follow-up-panel-heading">
+              <h3 id="report-suggested-questions-title">
+                Questions from the brief
+              </h3>
+              <button
+                className="button secondary report-copy-questions"
+                type="button"
+                onClick={copySuggestedQuestions}
+                disabled={!questionsForReport.length}
+              >
+                Copy all questions
+              </button>
+            </div>
+            {questionsForReport.length ? (
               <ol className="report-suggested-questions">
-                {suggestedQuestions.map((question) => {
+                {questionsForReport.map((question, index) => {
                   const key = `question:${question.id}`;
                   const findingIds = linkedFindingIds(
                     currentReport.analysis,
@@ -766,9 +1190,7 @@ export function Report() {
                           selectReportItem(currentReportKey, key, findingIds)
                         }
                       >
-                        <span
-                          className={`report-priority ${question.priority}`}
-                        >
+                        <span className={`report-priority ${question.priority}`}>
                           {question.required ? "Required" : "Optional"} ·{" "}
                           {question.priority} priority
                         </span>
@@ -784,82 +1206,232 @@ export function Report() {
                           </span>
                         ) : null}
                       </button>
+                      <label className="report-question-editor">
+                        Edit question
+                        <input
+                          value={question.question}
+                          maxLength={500}
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            updateQuestion(question.id, (current) => ({
+                              ...current,
+                              question: value,
+                            }));
+                          }}
+                        />
+                      </label>
+                      <div className="report-question-edit-actions">
+                        <label>
+                          Response
+                          <select
+                            value={question.required ? "required" : "optional"}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              updateQuestion(question.id, (current) => ({
+                                ...current,
+                                required: value === "required",
+                              }));
+                            }}
+                          >
+                            <option value="required">Required</option>
+                            <option value="optional">Optional</option>
+                          </select>
+                        </label>
+                        <button
+                          className="report-remove-action"
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => moveQuestion(question.id, -1)}
+                        >
+                          Move up
+                        </button>
+                        <button
+                          className="report-remove-action"
+                          type="button"
+                          disabled={index === questionsForReport.length - 1}
+                          onClick={() => moveQuestion(question.id, 1)}
+                        >
+                          Move down
+                        </button>
+                        <button
+                          className="report-remove-action"
+                          type="button"
+                          onClick={() =>
+                            setQuestionOverrides((current) =>
+                              (current ?? suggestedQuestions).filter(
+                                (item) => item.id !== question.id,
+                              ),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </li>
                   );
                 })}
               </ol>
-              {copyStatus ? (
-                <p className="report-follow-up-status" role="status">
-                  {copyStatus}
-                </p>
-              ) : null}
-            </section>
-
+            ) : (
+              <p className="report-empty-message">
+                No open questions. Add a question below if you still need a
+                client decision.
+              </p>
+            )}
             <form
-              className={`report-follow-up-panel report-answers-form${isSubmittingAnswers ? " analysis-loading-container" : ""}`}
-              onSubmit={submitAnswers}
-              aria-label={isSubmittingAnswers ? "Updating the analysis" : undefined}
-              aria-busy={isSubmittingAnswers}
+              className="report-add-question"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addQuestion();
+              }}
             >
-              <h3>Your answers</h3>
-              <p className="report-answer-help">
-                Answer any questions you can. Leave the others blank to keep
-                them open for a later review.
-              </p>
-              {suggestedQuestions.map((question, index) => {
-                const answerId = `report-answer-${question.id}`;
-                return (
-                  <div className="report-answer-field" key={question.id}>
-                    <label htmlFor={answerId}>
-                      {index + 1}. {question.question}
-                    </label>
-                    <textarea
-                      id={answerId}
-                      value={answerValues[question.id] ?? ""}
-                      onChange={(event) =>
-                        setAnswerValues((current) => ({
-                          ...current,
-                          [question.id]: event.currentTarget.value,
-                        }))
-                      }
-                      placeholder="Type your answer..."
-                      rows={3}
-                      maxLength={5000}
-                      disabled={isSubmittingAnswers}
-                    />
-                  </div>
-                );
-              })}
-              <p className="report-answer-disclosure">
-                Submitting sends the original request and your answers to
-                TokenRouter for another analysis. API use may incur charges.
-              </p>
-              {isSubmittingAnswers ? (
-                <AnalysisLoadingAnimation message="Updating your analysis. Please wait…" />
-              ) : null}
-              {submitError ? (
-                <p className="report-follow-up-status error" role="alert">
-                  {submitError}
-                </p>
-              ) : null}
-              <div className="report-answer-actions">
-                <button
-                  className="button primary"
-                  type="submit"
-                  disabled={
-                    isSubmittingAnswers ||
-                    !suggestedQuestions.some((question) =>
-                      answerValues[question.id]?.trim(),
-                    )
-                  }
-                >
-                  {isSubmittingAnswers ? "Updating brief…" : "Submit answers"}
+              <label htmlFor="report-new-question">Add a question</label>
+              <div>
+                <input
+                  id="report-new-question"
+                  value={newQuestion}
+                  maxLength={500}
+                  onChange={(event) => setNewQuestion(event.currentTarget.value)}
+                />
+                <button className="button secondary" type="submit">
+                  Add
                 </button>
               </div>
             </form>
-          </div>
-        </section>
-      ) : null}
+            <div className="report-client-link">
+              <h3>Share with a client</h3>
+              <p>
+                The link contains only the listed questions and title. It does
+                not include the original request, answers, or a server record.
+                It is not encrypted or signed; anyone with it can read the
+                questions.
+              </p>
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => void createClientLink()}
+                disabled={!questionsForReport.length}
+              >
+                Create client answer link
+              </button>
+              {clientShareLink ? (
+                <textarea
+                  aria-label="Client answer link"
+                  readOnly
+                  rows={3}
+                  value={clientShareLink}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              ) : null}
+            </div>
+            <div className="report-client-reply">
+              <label htmlFor="report-client-reply-code">
+                Paste the client response code
+              </label>
+              <textarea
+                id="report-client-reply-code"
+                value={clientReplyCode}
+                rows={4}
+                maxLength={24000}
+                onChange={(event) => setClientReplyCode(event.currentTarget.value)}
+              />
+              <button
+                className="button secondary"
+                type="button"
+                onClick={importClientReply}
+                disabled={!clientReplyCode.trim()}
+              >
+                Load answers for review
+              </button>
+            </div>
+            {clientReplyStatus ? (
+              <p className="report-follow-up-status" role="status">
+                {clientReplyStatus}
+              </p>
+            ) : null}
+            {clientReplyError ? (
+              <p className="report-follow-up-status error" role="alert">
+                {clientReplyError}
+              </p>
+            ) : null}
+            {copyStatus ? (
+              <p className="report-follow-up-status" role="status">
+                {copyStatus}
+              </p>
+            ) : null}
+          </section>
+
+          <form
+            className={`report-follow-up-panel report-answers-form${isSubmittingAnswers ? " analysis-loading-container" : ""}`}
+            onSubmit={submitAnswers}
+            aria-label={isSubmittingAnswers ? "Updating the analysis" : undefined}
+            aria-busy={isSubmittingAnswers}
+          >
+            <h3>Your answers</h3>
+            <p className="report-answer-help">
+              Answer any questions you can. Leave the others blank to keep them
+              open for a later review.
+            </p>
+            {questionsForReport.map((question, index) => {
+              const answerId = `report-answer-${question.id}`;
+              return (
+                <div className="report-answer-field" key={question.id}>
+                  <label htmlFor={answerId}>
+                    {index + 1}. {question.question}
+                  </label>
+                  <textarea
+                    id={answerId}
+                    value={answerValues[question.id] ?? ""}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setAnswerValues((current) => ({
+                        ...current,
+                        [question.id]: value,
+                      }));
+                    }}
+                    placeholder="Type your answer..."
+                    rows={3}
+                    maxLength={5000}
+                    disabled={isSubmittingAnswers}
+                  />
+                </div>
+              );
+            })}
+            <p className="report-answer-disclosure">
+              {currentReport.analysisMode === "rules"
+                ? "Submitting reruns the basic review locally; the request and answers stay in this browser. Review the result because rules can miss context."
+                : "Submitting sends the original request and your answers to the current ScopeSeed analysis provider. API use may incur charges."}
+            </p>
+            {isSubmittingAnswers ? (
+              <AnalysisLoadingAnimation message="Updating your analysis. Please wait…" />
+            ) : null}
+            {submitError ? (
+              <p className="report-follow-up-status error" role="alert">
+                {submitError}
+              </p>
+            ) : null}
+            <div className="report-answer-actions">
+              <button
+                className="button primary"
+                type="submit"
+                disabled={
+                  isSubmittingAnswers ||
+                  !questionsForReport.some((question) =>
+                    answerValues[question.id]?.trim(),
+                  )
+                }
+              >
+                {isSubmittingAnswers ? "Updating brief…" : "Submit answers"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <ReportWorkProducts
+        key={reportDataSignature(currentReport)}
+        data={currentReport}
+        questions={questionsForReport}
+      />
 
       <section className="report-input-box" aria-label="Copy complete report">
         <button

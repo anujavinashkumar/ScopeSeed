@@ -14,6 +14,40 @@ Developed by Team CodeEncoders for the Project Brief Review hackathon challenge.
 npm ci
 ```
 
+The source API requires Python dependencies. On Windows, create and populate a
+project virtual environment before starting the app:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+On macOS or Linux, use:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+The development launcher automatically uses `.venv` when it exists. To use a
+different Python interpreter, set `PYTHON_EXECUTABLE` to its path. A stale
+absolute path falls back to `.venv` or the system Python, with a warning.
+Whisper's native audio dependencies and phone-number validation are loaded only
+when those features are used, so issues with either do not prevent the rest of
+the app from starting.
+
+If an existing virtual environment has a broken pip install or incompatible
+native wheels, create a clean one outside the repository in PowerShell:
+
+```powershell
+$venv = Join-Path $env:LOCALAPPDATA "ScopeSeed\venv"
+$python = Join-Path $venv "Scripts\python.exe"
+py -3.11 -m venv $venv
+& $python -m pip install --upgrade pip
+& $python -m pip install -r .\requirements.txt
+$env:PYTHON_EXECUTABLE = $python
+```
+
 Request analysis uses Experiential Labs with `gpt-6-luna` by default. Set
 `EXPERIENTIAL_LABS_API_KEY` in your Windows user environment or local `.env`
 file; the key is only used by the server. Configure the model and endpoint with
@@ -114,9 +148,18 @@ restarts.
 Submitting a request sends its text, including text extracted from PDF or DOCX
 files, to TokenRouter through the local Node server; API use may incur charges.
 If the first model fails or times out, the request is sent to the second model.
-Answers submitted from a report are sent with the original prompt for another
-analysis. The API key remains on the server and is not sent to the browser. The
-service worker does not cache project requests or analysis responses.
+Answers submitted from an AI-mode report are sent with the original prompt for
+another analysis. Rules-only reports are reviewed in the browser without an AI
+request. Audio uploads are sent to the ScopeSeed server and transcribed there
+with Whisper; temporary audio files are deleted after transcription. Saved
+report versions are kept in this browser's local storage and
+include their request text and answers; remove saved versions you no longer
+need. Client-answer links carry only the brief title and questions in the URL
+fragment, and response codes are generated locally. Neither is encrypted,
+signed, or stored on a ScopeSeed server, so share them only with the intended
+people and review imported answers before reanalysis. The API key remains on
+the server and is not sent to the browser. The service worker does not cache
+project requests or analysis responses.
 appearance and preferences may use sessionStorage; project drafts remain in
 React state. Submitted homepage prompts and their generated analyses from
 signed-in users are stored in the account's prompt history and can be

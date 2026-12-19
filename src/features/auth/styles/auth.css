@@ -112,66 +112,92 @@
   color: var(--on-primary);
 }
 .tester-credentials {
+  position: relative;
+  overflow: hidden;
   margin-top: 28px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 94%, var(--secondary));
-  box-shadow: var(--shadow);
+  padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      color-mix(in srgb, var(--primary) 14%, transparent),
+      transparent 18rem
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--surface) 96%, var(--primary)),
+      var(--surface)
+    );
+  box-shadow:
+    0 18px 44px color-mix(in srgb, var(--text) 10%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 50%, transparent);
 }
 .tester-credentials h2 {
   margin: 0;
   font-family: var(--font-editorial);
-  font-size: 1.4rem;
-  line-height: 1.15;
+  font-size: 1.55rem;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
 }
 .tester-credentials > p {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 .tester-credential-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 16px;
+  gap: 12px;
+  margin-top: 18px;
 }
 .tester-credential-account {
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--primary) 16%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--text) 5%, transparent);
 }
 .tester-credential-account h3 {
   margin: 0;
-  font-size: 0.82rem;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--primary);
+  font-size: 0.86rem;
+  line-height: 1.4;
 }
 .tester-credential-account dl {
   display: grid;
-  gap: 9px;
-  margin: 10px 0 0;
+  gap: 10px;
+  margin: 12px 0 0;
 }
 .tester-credential-account dl > div {
   min-width: 0;
+  display: grid;
+  gap: 4px;
 }
 .tester-credential-account dt {
   color: var(--muted);
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 .tester-credential-account dd {
-  margin: 2px 0 0;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  margin: 0;
 }
 .tester-credential-account code {
   color: var(--text);
-  font:
-    600 0.76rem/1.4 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  font: 600 0.8rem/1.4 var(--font-ui);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 .auth-card {
   border: 1px solid var(--border);

@@ -1,10 +1,25 @@
+import { existsSync } from "node:fs";
+import { isAbsolute, win32 } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { resolvePythonExecutable } from "../server/python-executable.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const pythonExecutable =
-  process.env.PYTHON_EXECUTABLE ||
-  (process.platform === "win32" ? "python" : "python3");
+const configuredPython = process.env.PYTHON_EXECUTABLE;
+const configuredPythonIsAbsolute =
+  configuredPython &&
+  (process.platform === "win32"
+    ? win32.isAbsolute(configuredPython)
+    : isAbsolute(configuredPython));
+const pythonExecutable = resolvePythonExecutable(root);
+if (
+  configuredPythonIsAbsolute &&
+  !existsSync(configuredPython)
+) {
+  console.warn(
+    `PYTHON_EXECUTABLE does not exist: ${configuredPython}. Falling back to ${pythonExecutable}.`,
+  );
+}
 const children = [
   spawn(
     pythonExecutable,

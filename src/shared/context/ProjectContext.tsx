@@ -14,7 +14,9 @@ import {
   useEffect,
   useContext,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import type {
   BriefDraft,
@@ -31,7 +33,7 @@ import type {
 interface ProjectContextValue {
   sourceAnalysis: PromptAnalysis | null;
   clientWorkspace: ClientWorkspaceState;
-  setClientWorkspace: (state: ClientWorkspaceState) => void;
+  setClientWorkspace: Dispatch<SetStateAction<ClientWorkspaceState>>;
   submitDemoRequest: () => void;
   requestDetails: RequestDetails;
   setRequestDetails: (details: RequestDetails) => void;

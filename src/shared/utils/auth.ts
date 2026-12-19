@@ -10,8 +10,7 @@ const base =
       ? "/api/auth"
       : "";
 export const authAvailable = Boolean(base);
-export const passwordResetAvailable =
-  authAvailable && import.meta.env?.VITE_AUTH_PASSWORD_RESET === "true";
+export const passwordResetAvailable = authAvailable;
 export const onboardingRoles = [
   "freelancer",
   "client",
@@ -29,6 +28,15 @@ export type AuthUser = {
   role: WorkingIdentity;
   phoneNumber?: string | null;
 };
+let sessionRequest: Promise<AuthUser | null> | null = null;
+let sessionRequestAt = 0;
+const sessionCacheLifetimeMs = 15_000;
+
+export function invalidateAuthSessionCache() {
+  sessionRequest = null;
+  sessionRequestAt = 0;
+}
+
 async function request(path: string, body?: object): Promise<unknown> {
   if (!authAvailable)
     throw new Error(
@@ -62,26 +70,38 @@ async function request(path: string, body?: object): Promise<unknown> {
 }
 export async function getAuthSession(): Promise<AuthUser | null> {
   if (!authAvailable) return null;
-  const result = await request("session");
-  if (result === null) return null;
-  const user = (result as { user?: Partial<AuthUser> })?.user;
-  if (
-    !user ||
-    typeof user.id !== "string" ||
-    !user.id ||
-    typeof user.name !== "string" ||
-    !user.name ||
-    (user.phoneNumber !== undefined &&
-      user.phoneNumber !== null &&
-      typeof user.phoneNumber !== "string")
-  )
-    throw new Error("The account service returned an invalid session.");
-  return {
-    id: user.id,
-    name: user.name,
-    role: onboardingRole(user.role),
-    phoneNumber: user.phoneNumber ?? null,
-  };
+  const now = Date.now();
+  if (!sessionRequest || now - sessionRequestAt >= sessionCacheLifetimeMs) {
+    sessionRequestAt = now;
+    sessionRequest = request("session")
+      .then((result) => {
+        if (result === null) return null;
+        const user = (result as { user?: Partial<AuthUser> })?.user;
+        if (
+          !user ||
+          typeof user.id !== "string" ||
+          !user.id ||
+          typeof user.name !== "string" ||
+          !user.name ||
+          (user.phoneNumber !== undefined &&
+            user.phoneNumber !== null &&
+            typeof user.phoneNumber !== "string")
+        )
+          throw new Error("The account service returned an invalid session.");
+        return {
+          id: user.id,
+          name: user.name,
+          role: onboardingRole(user.role),
+          phoneNumber: user.phoneNumber ?? null,
+        };
+      })
+      .catch((error) => {
+        sessionRequest = null;
+        sessionRequestAt = 0;
+        throw error;
+      });
+  }
+  return sessionRequest;
 }
 export async function authenticate(
   mode: "login" | "register",
@@ -94,6 +114,7 @@ export async function authenticate(
     interests?: string[];
   },
 ) {
+  invalidateAuthSessionCache();
   await request(mode, input);
   const user = await getAuthSession();
   if (!user)
@@ -104,9 +125,16 @@ export async function authenticate(
 }
 export async function logout() {
   await request("logout", {});
+  invalidateAuthSessionCache();
 }
 export async function requestPasswordReset(email: string) {
   if (!passwordResetAvailable)
     throw new Error("Password recovery is not connected yet.");
   await request("forgot-password", { email });
+}
+export async function resetPassword(token: string, password: string) {
+  if (!passwordResetAvailable)
+    throw new Error("Password recovery is not connected yet.");
+  invalidateAuthSessionCache();
+  await request("reset-password", { token, password });
 }
