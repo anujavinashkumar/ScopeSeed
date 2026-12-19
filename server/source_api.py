@@ -1,6 +1,7 @@
 import logging
 import tempfile
 import zipfile
+import threading
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -8,17 +9,8 @@ from typing import Any
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-import gdown
-from fpdf import FPDF
-from fpdf.errors import FPDFUnicodeEncodingException
-import pymupdf
-import trafilatura
-import requests
-from bs4 import BeautifulSoup
-from docx import Document
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
-from openpyxl import load_workbook
 from pydantic import BaseModel, Field
 from fastapi import UploadFile, File
 from .phone_numbers import (
@@ -33,6 +25,7 @@ logger = logging.getLogger(__name__)
 max_source_chars = 50_000
 max_download_bytes = 10 * 1024 * 1024
 whisper_model = None
+whisper_model_lock = threading.Lock()
 
 
 @app.exception_handler(Exception)
@@ -51,10 +44,13 @@ async def handle_unexpected_error(request: Request, error: Exception):
 
 def get_whisper_model():
     global whisper_model
-    if whisper_model is None:
-        from faster_whisper import WhisperModel
+    if whisper_model is not None:
+        return whisper_model
+    with whisper_model_lock:
+        if whisper_model is None:
+            from faster_whisper import WhisperModel
 
-        whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4)
+            whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4)
     return whisper_model
 
 
@@ -165,10 +161,14 @@ def extract_downloaded_file(path: Path) -> str:
                 return text
 
     if suffix == ".pdf":
+        import pymupdf
+
         with pymupdf.open(path) as pdf:
             return "\n\n".join(page.get_text() for page in pdf)
 
     if suffix == ".docx":
+        from docx import Document
+
         document = Document(path)
         paragraphs = [paragraph.text for paragraph in document.paragraphs]
         for table in document.tables:
@@ -177,6 +177,8 @@ def extract_downloaded_file(path: Path) -> str:
         return "\n".join(paragraphs)
 
     if suffix in {".xlsx", ".xlsm"}:
+        from openpyxl import load_workbook
+
         workbook = load_workbook(path, read_only=True, data_only=True)
         sheets = []
         for sheet in workbook.worksheets:
@@ -202,6 +204,9 @@ def health():
 
 @app.post("/prompt-history/pdf")
 def prompt_history_pdf(request: PromptHistoryPdfRequest):
+    from fpdf import FPDF
+    from fpdf.errors import FPDFUnicodeEncodingException
+
     pdf = FPDF()
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=15)
@@ -429,6 +434,9 @@ async def transcribe_voice(audio: UploadFile = File(...)):
 
 @app.post("/source/fetch")
 def fetch_source(request: SourceRequest):
+    import gdown
+    import trafilatura
+
     url = request.url.strip()
     if not url:
         raise HTTPException(status_code=400, detail="Enter a URL.")
@@ -464,6 +472,8 @@ def fetch_source(request: SourceRequest):
     else:
         downloaded = trafilatura.fetch_url(url)
         if not downloaded:
+            import requests
+
             try:
                 response = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
                 response.raise_for_status()
@@ -472,6 +482,8 @@ def fetch_source(request: SourceRequest):
                 raise HTTPException(status_code=502, detail=f"Unable to fetch website: {error}")
         text = trafilatura.extract(downloaded) or ""
         if not text.strip():
+            from bs4 import BeautifulSoup
+
             soup = BeautifulSoup(downloaded, "html.parser")
             for element in soup(["script", "style", "nav", "header", "footer"]):
                 element.decompose()

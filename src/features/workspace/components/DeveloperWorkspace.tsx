@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, FolderOpen } from "lucide-react";
 
@@ -9,6 +9,11 @@ import {
   getDeveloperConnection,
   type ClientProfile,
 } from "../../../shared/utils/developerConnections";
+import {
+  getClientPromptRequests,
+  replyToClientPromptRequest,
+  type ClientPromptRequest,
+} from "../../../shared/utils/clientPromptRequests";
 import {
   hasCondition,
   implementationReadiness,
@@ -116,6 +121,7 @@ function DeveloperDashboard() {
         </p>
       </section>
       <DeveloperConnectionStatus isSample={isSample} />
+      <DeveloperPromptInbox isSample={isSample} />
       <section className="developer-panel">
         <h2>Pending decisions</h2>
         <ul>
@@ -165,6 +171,161 @@ function DeveloperDashboard() {
         </section>
       )}
     </>
+  );
+}
+
+function DeveloperPromptInbox({ isSample }: { isSample: boolean }) {
+  const [requests, setRequests] = useState<ClientPromptRequest[]>([]);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [submittingId, setSubmittingId] = useState("");
+
+  useEffect(() => {
+    if (isSample) return;
+    let active = true;
+    async function refresh() {
+      try {
+        const latest = await getClientPromptRequests();
+        if (active) {
+          setRequests(latest);
+          setError("");
+        }
+      } catch (cause) {
+        if (active) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Could not load client prompts.",
+          );
+        }
+      }
+    }
+
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isSample]);
+
+  async function submitReply(
+    event: FormEvent<HTMLFormElement>,
+    request: ClientPromptRequest,
+  ) {
+    event.preventDefault();
+    if (submittingId) return;
+    const reply = (replies[request.id] ?? "").trim();
+    if (!reply) {
+      setError("Enter a response before sending it to the client.");
+      return;
+    }
+
+    setSubmittingId(request.id);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await replyToClientPromptRequest(request.id, reply);
+      setRequests((current) =>
+        current.map((item) =>
+          item.id === updated.id
+            ? { ...updated, clientName: item.clientName }
+            : item,
+        ),
+      );
+      setReplies((current) => ({
+        ...current,
+        [updated.id]: updated.developerReply ?? "",
+      }));
+      setNotice(`Response sent to ${request.clientName || "the client"}.`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The response could not be sent.",
+      );
+    } finally {
+      setSubmittingId("");
+    }
+  }
+
+  if (isSample) return null;
+  return (
+    <section
+      className="developer-panel developer-client-requests"
+      aria-labelledby="developer-client-requests-title"
+    >
+      <h2 id="developer-client-requests-title">Client prompts</h2>
+      <p>Prompts sent to your developer account appear here.</p>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {requests.length ? (
+        requests.map((request) => (
+          <article className="developer-client-request" key={request.id}>
+            <div className="developer-client-request-heading">
+              <h3>{request.title}</h3>
+              <span className={`developer-request-status ${request.status}`}>
+                {request.status === "pending" ? "Pending" : "Responded"}
+              </span>
+            </div>
+            <p>
+              From {request.clientName || "Client"} ·{" "}
+              {new Date(request.createdAt).toLocaleString()}
+            </p>
+            <p className="developer-request-prompt">{request.prompt}</p>
+            {request.deadline && <p>Preferred deadline: {request.deadline}</p>}
+            {request.budget && <p>Budget: {request.budget}</p>}
+            {request.references.length > 0 && (
+              <ul>
+                {request.references.map((reference) => (
+                  <li key={reference}>{reference}</li>
+                ))}
+              </ul>
+            )}
+            {request.developerReply && (
+              <p className="developer-request-sent-reply">
+                Your latest response: {request.developerReply}
+              </p>
+            )}
+            <form
+              className="developer-request-reply"
+              onSubmit={(event) => void submitReply(event, request)}
+            >
+              <label>
+                Reply to client
+                <textarea
+                  rows={3}
+                  maxLength={5000}
+                  value={
+                    replies[request.id] ?? request.developerReply ?? ""
+                  }
+                  onChange={(event) =>
+                    setReplies((current) => ({
+                      ...current,
+                      [request.id]: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <button
+                className="workspace-secondary-action"
+                disabled={submittingId === request.id}
+              >
+                {submittingId === request.id
+                  ? "Sending…"
+                  : request.status === "pending"
+                    ? "Send response"
+                    : "Update response"}
+              </button>
+            </form>
+          </article>
+        ))
+      ) : (
+        !error && <p>No client prompts have been submitted yet.</p>
+      )}
+    </section>
   );
 }
 

@@ -1,6 +1,12 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   handleErrorMiddleware,
   RequestError,
@@ -13,10 +19,17 @@ import {
   findAuthUserByEmail,
   createAuthUser,
   createAuthSession,
+  createPasswordResetToken,
+  deletePasswordResetToken,
+  resetPasswordWithToken,
   findAuthSession,
   getDeveloperConnection,
   connectClientToDeveloper,
   disconnectClientFromDeveloper,
+  createClientPromptRequest,
+  listClientPromptRequests,
+  listDeveloperPromptRequests,
+  respondToClientPromptRequest,
   deleteAuthSession,
   createPromptHistoryEntry,
   listPromptHistory,
@@ -33,6 +46,9 @@ const maxPromptLength = 50_000;
 const maxPromptOutputBytes = 100_000;
 const maxSourceTextLength = 50_000;
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
+const passwordResetTokenLifetimeMs = 30 * 60 * 1000;
+const passwordResetRateWindowMs = 15 * 60 * 1000;
+const passwordResetRateLimit = 5;
 const allowedOrigin =
   process.env.ALLOWED_ORIGIN ||
   process.env.RENDER_EXTERNAL_URL ||
@@ -40,6 +56,9 @@ const allowedOrigin =
 const host = process.env.HOST ?? "127.0.0.1";
 const authUsers = new Map();
 const authSessions = new Map();
+const inMemoryPasswordResetTokens = new Map();
+const passwordResetRateLimits = new Map();
+const clientPromptRequests = new Map();
 const developerConnections = new Map();
 const inMemoryPromptHistory = new Map();
 const demoEmail = "demo@scopeseed.com";
@@ -129,6 +148,105 @@ function verifyPassword(password, stored) {
   const actual = scryptSync(password, stored.salt, 64);
   const expected = Buffer.from(stored.hash, "base64");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function hashResetToken(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function isPasswordResetRateLimited(request) {
+  const key = request.socket.remoteAddress ?? "unknown";
+  const now = Date.now();
+  const current = passwordResetRateLimits.get(key);
+  if (!current || current.resetAt <= now) {
+    passwordResetRateLimits.set(key, {
+      count: 1,
+      resetAt: now + passwordResetRateWindowMs,
+    });
+    return false;
+  }
+  if (current.count >= passwordResetRateLimit) return true;
+  current.count += 1;
+  return false;
+}
+
+function passwordResetOrigin(request) {
+  const configuredOrigin =
+    process.env.APP_ORIGIN?.trim() ||
+    process.env.RENDER_EXTERNAL_URL?.trim() ||
+    request.headers.origin ||
+    allowedOrigin;
+  let origin;
+  try {
+    origin = new URL(configuredOrigin).origin;
+  } catch {
+    throw new RequestError(
+      "Password reset links are not configured with a valid website URL.",
+      503,
+    );
+  }
+  if (process.env.NODE_ENV === "production" && !origin.startsWith("https://")) {
+    throw new RequestError(
+      "Password reset links require an HTTPS website URL.",
+      503,
+    );
+  }
+  return origin;
+}
+
+function passwordResetEmailConfig() {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.AUTH_EMAIL_FROM?.trim();
+  if (!apiKey || !from) {
+    throw new RequestError(
+      "Password reset email is not configured. Set RESEND_API_KEY and AUTH_EMAIL_FROM.",
+      503,
+    );
+  }
+
+  let emailApiUrl;
+  try {
+    emailApiUrl = new URL(
+      process.env.RESEND_API_URL || "https://api.resend.com/emails",
+    );
+  } catch {
+    throw new RequestError(
+      "The password reset email provider URL is invalid.",
+      503,
+    );
+  }
+  const localTestUrl =
+    process.env.NODE_ENV === "test" &&
+    emailApiUrl.protocol === "http:" &&
+    ["127.0.0.1", "localhost"].includes(emailApiUrl.hostname);
+  if (emailApiUrl.protocol !== "https:" && !localTestUrl) {
+    throw new RequestError(
+      "The password reset email provider URL must use HTTPS.",
+      503,
+    );
+  }
+  return { apiKey, from, emailApiUrl };
+}
+
+async function sendPasswordResetEmail(email, resetUrl, config) {
+  const response = await fetch(config.emailApiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.from,
+      to: [email],
+      subject: "Reset your ScopeSeed password",
+      text: `Use this one-time link to reset your password. It expires in 30 minutes:\n\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
+      html: `<p>Use this one-time link to reset your password. It expires in 30 minutes:</p><p><a href="${resetUrl}">Reset your password</a></p><p>If you did not request this, you can ignore this email.</p>`,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    throw new Error(`The email provider returned HTTP ${response.status}.`);
+  }
 }
 
 function sendJson(response, statusCode, body) {
@@ -272,13 +390,166 @@ async function handleRequest(request, response) {
   if (
     request.url?.startsWith("/api/auth/") ||
     request.url === "/api/connections" ||
-    request.url?.startsWith("/api/connections/")
+    request.url?.startsWith("/api/connections/") ||
+    request.url?.startsWith("/api/client-requests")
   ) {
     const origin = request.headers.origin;
     if (origin && origin !== allowedOrigin) {
       sendJson(response, 403, { error: "Origin not allowed." });
       return;
     }
+  }
+
+  if (
+    request.url === "/api/auth/forgot-password" &&
+    request.method === "POST"
+  ) {
+    try {
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const emailConfig = passwordResetEmailConfig();
+      const resetOrigin = passwordResetOrigin(request);
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(body?.email);
+      if (!email) throw new RequestError("Enter a valid email address.", 400);
+      if (isPasswordResetRateLimited(request)) {
+        throw new RequestError(
+          "Too many password reset requests. Please try again later.",
+          429,
+        );
+      }
+
+      const account = persistentAuth
+        ? await findAuthUserByEmail(email)
+        : authUsers.get(email);
+      if (account) {
+        const token = randomBytes(32).toString("base64url");
+        const tokenHash = hashResetToken(token);
+        const expiresAt = Date.now() + passwordResetTokenLifetimeMs;
+        if (persistentAuth) {
+          await createPasswordResetToken(tokenHash, account.id, expiresAt);
+        } else {
+          for (const [storedHash, storedToken] of inMemoryPasswordResetTokens) {
+            if (
+              storedToken.userId === account.id ||
+              storedToken.expiresAt <= Date.now()
+            ) {
+              inMemoryPasswordResetTokens.delete(storedHash);
+            }
+          }
+          inMemoryPasswordResetTokens.set(tokenHash, {
+            userId: account.id,
+            expiresAt,
+          });
+        }
+
+        const resetUrl = new URL("/reset-password", resetOrigin);
+        resetUrl.searchParams.set("token", token);
+        try {
+          await sendPasswordResetEmail(email, resetUrl.toString(), emailConfig);
+        } catch (error) {
+          console.error("Password reset email delivery failed.", error);
+          try {
+            if (persistentAuth) {
+              await deletePasswordResetToken(tokenHash);
+            } else {
+              inMemoryPasswordResetTokens.delete(tokenHash);
+            }
+          } catch (cleanupError) {
+            console.error(
+              "Could not remove an undelivered password reset token.",
+              cleanupError,
+            );
+          }
+        }
+      }
+
+      sendJson(response, 202, {
+        message:
+          "If an account exists for that email, a password reset link will be sent.",
+      });
+    } catch (error) {
+      handleErrorMiddleware(error, request, response, {
+        message: "The password reset request could not be completed.",
+      });
+    }
+    return;
+  }
+
+  if (
+    request.url === "/api/auth/reset-password" &&
+    request.method === "POST"
+  ) {
+    try {
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      const token = typeof body?.token === "string" ? body.token.trim() : "";
+      if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) {
+        throw new RequestError(
+          "This password reset link is invalid or has expired.",
+          400,
+        );
+      }
+      if (
+        typeof body?.password !== "string" ||
+        !registrationPasswordPattern.test(body.password)
+      ) {
+        throw new RequestError(
+          "Use 1–25 characters with letters, numbers, and only @, #, or !.",
+          400,
+        );
+      }
+
+      const tokenHash = hashResetToken(token);
+      let updated = false;
+      if (persistentAuth) {
+        const password = hashPassword(body.password);
+        updated = await resetPasswordWithToken(
+          tokenHash,
+          password.salt,
+          password.hash,
+        );
+      } else {
+        const reset = inMemoryPasswordResetTokens.get(tokenHash);
+        if (reset && reset.expiresAt > Date.now()) {
+          const account = [...authUsers.values()].find(
+            (user) => user.id === reset.userId,
+          );
+          if (account) {
+            account.password = hashPassword(body.password);
+            updated = true;
+            for (const [storedHash, storedToken] of inMemoryPasswordResetTokens) {
+              if (storedToken.userId === reset.userId) {
+                inMemoryPasswordResetTokens.delete(storedHash);
+              }
+            }
+            for (const [sessionId, session] of authSessions) {
+              if (session.user.id === reset.userId) {
+                authSessions.delete(sessionId);
+              }
+            }
+          }
+        }
+        inMemoryPasswordResetTokens.delete(tokenHash);
+      }
+      if (!updated) {
+        throw new RequestError(
+          "This password reset link is invalid or has expired.",
+          400,
+        );
+      }
+      sendJson(response, 200, {
+        message: "Password updated. Sign in with your new password.",
+      });
+    } catch (error) {
+      handleErrorMiddleware(error, request, response, {
+        message: "The password could not be reset.",
+      });
+    }
+    return;
   }
 
   if (request.url === "/api/auth/session" && request.method === "GET") {
@@ -619,6 +890,231 @@ async function handleRequest(request, response) {
   }
 
   const requestPath = new URL(request.url ?? "/", "http://localhost").pathname;
+  if (requestPath === "/api/client-requests") {
+    const user = await authenticatedUser(request);
+    if (!user) {
+      sendJson(response, 401, { error: "Sign in to view client requests." });
+      return;
+    }
+
+    if (request.method === "GET") {
+      if (user.role === "client") {
+        const requests = persistentAuth
+          ? await listClientPromptRequests(user.id)
+          : [...clientPromptRequests.values()]
+              .filter((item) => item.clientId === user.id)
+              .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+        sendJson(response, 200, { requests });
+        return;
+      }
+      if (!["developer", "freelancer"].includes(user.role)) {
+        sendJson(response, 403, {
+          error: "Only client and developer accounts can view client requests.",
+        });
+        return;
+      }
+      const requests = persistentAuth
+        ? await listDeveloperPromptRequests(user.id)
+        : [...clientPromptRequests.values()]
+            .filter((item) => item.developerId === user.id)
+            .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      sendJson(response, 200, { requests });
+      return;
+    }
+
+    if (request.method === "POST") {
+      try {
+        if (user.role !== "client") {
+          throw new RequestError(
+            "Only client accounts can submit a request to a developer.",
+            403,
+          );
+        }
+        if (!request.headers["content-type"]?.startsWith("application/json")) {
+          throw new RequestError("Content-Type must be application/json.", 415);
+        }
+        const body = await readJsonBody(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          throw new RequestError("Request body must be a JSON object.", 400);
+        }
+        const prompt =
+          typeof body.prompt === "string" ? body.prompt.trim() : "";
+        if (!prompt) {
+          throw new RequestError("Describe your project request.", 400);
+        }
+        if (prompt.length > maxPromptLength) {
+          throw new RequestError(
+            `Prompt text must be ${maxPromptLength.toLocaleString()} characters or fewer.`,
+            413,
+          );
+        }
+        const title =
+          body.title === undefined
+            ? ""
+            : typeof body.title === "string"
+              ? body.title.trim()
+              : null;
+        if (title === null) {
+          throw new RequestError("Project name must be text.", 400);
+        }
+        if (title.length > 160) {
+          throw new RequestError("Project name must be 160 characters or fewer.", 400);
+        }
+        const deadline =
+          body.deadline === undefined
+            ? ""
+            : typeof body.deadline === "string"
+              ? body.deadline.trim()
+              : null;
+        const budget =
+          body.budget === undefined
+            ? ""
+            : typeof body.budget === "string"
+              ? body.budget.trim()
+              : null;
+        if (deadline === null || budget === null) {
+          throw new RequestError(
+            "Deadline and budget details must be text.",
+            400,
+          );
+        }
+        if (deadline.length > 160 || budget.length > 160) {
+          throw new RequestError(
+            "Deadline and budget details must be 160 characters or fewer.",
+            400,
+          );
+        }
+        const referenceValues = body.references ?? [];
+        if (
+          !Array.isArray(referenceValues) ||
+          referenceValues.length > 20 ||
+          referenceValues.some((value) => typeof value !== "string")
+        ) {
+          throw new RequestError("References must be a list of up to 20 URLs.", 400);
+        }
+        const references = referenceValues
+          .map((value) => value.trim())
+          .filter(Boolean);
+        for (const reference of references) {
+          let url;
+          try {
+            url = new URL(reference);
+          } catch {
+            throw new RequestError("Enter complete http or https reference URLs.", 400);
+          }
+          if (
+            !["http:", "https:"].includes(url.protocol) ||
+            reference.length > 2048
+          ) {
+            throw new RequestError("Enter complete http or https reference URLs.", 400);
+          }
+        }
+
+        const newRequest = {
+          id: randomUUID(),
+          clientId: user.id,
+          title: title || "Client project request",
+          prompt,
+          deadline,
+          budget,
+          references,
+        };
+        let savedRequest;
+        if (persistentAuth) {
+          savedRequest = await createClientPromptRequest(newRequest);
+        } else {
+          const developer = developerConnections.get(user.id);
+          if (developer) {
+            savedRequest = {
+              ...newRequest,
+              developerId: developer.id,
+              clientName: user.name,
+              status: "pending",
+              developerReply: null,
+              createdAt: new Date().toISOString(),
+              respondedAt: null,
+            };
+            clientPromptRequests.set(savedRequest.id, savedRequest);
+          }
+        }
+        if (!savedRequest) {
+          throw new RequestError(
+            "Connect with a developer before submitting your prompt.",
+            409,
+          );
+        }
+        sendJson(response, 201, {
+          request: { ...savedRequest, clientName: user.name },
+        });
+      } catch (error) {
+        handleErrorMiddleware(error, request, response, {
+          message: "The prompt could not be submitted.",
+        });
+      }
+      return;
+    }
+
+    sendJson(response, 405, { error: "Method not allowed." });
+    return;
+  }
+
+  const promptReplyMatch = requestPath.match(
+    /^\/api\/client-requests\/([0-9a-f-]{36})\/reply$/i,
+  );
+  if (promptReplyMatch && request.method === "PATCH") {
+    try {
+      const user = await authenticatedUser(request);
+      if (!user) {
+        throw new RequestError("Sign in as a developer to respond.", 401);
+      }
+      if (!["developer", "freelancer"].includes(user.role)) {
+        throw new RequestError(
+          "Only developer accounts can respond to client requests.",
+          403,
+        );
+      }
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      const reply = typeof body?.reply === "string" ? body.reply.trim() : "";
+      if (!reply) throw new RequestError("Enter a response for the client.", 400);
+      if (reply.length > 5000) {
+        throw new RequestError("Your response must be 5,000 characters or fewer.", 400);
+      }
+
+      const requestId = promptReplyMatch[1];
+      let updatedRequest;
+      if (persistentAuth) {
+        updatedRequest = await respondToClientPromptRequest(
+          user.id,
+          requestId,
+          reply,
+        );
+      } else {
+        const current = clientPromptRequests.get(requestId);
+        if (current?.developerId === user.id) {
+          updatedRequest = {
+            ...current,
+            developerReply: reply,
+            status: "responded",
+            respondedAt: new Date().toISOString(),
+          };
+          clientPromptRequests.set(requestId, updatedRequest);
+        }
+      }
+      if (!updatedRequest) {
+        throw new RequestError("This client request was not found.", 404);
+      }
+      sendJson(response, 200, { request: updatedRequest });
+    } catch (error) {
+      handleErrorMiddleware(error, request, response, {
+        message: "The response could not be sent.",
+      });
+    }
+    return;
+  }
+
   if (
     requestPath === "/api/prompt-history" ||
     requestPath === "/api/prompt-history/pdf"

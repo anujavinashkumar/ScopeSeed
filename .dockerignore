@@ -1,5 +1,16 @@
 node_modules
 dist
+.venv
+.venv-*
+__pycache__
+*.pyc
+.copilot
+.vscode
+.idea
+coverage
+tests
+docs
+ScopeSeed-Project-Guide.pdf
 .git
 .env
 .env.*

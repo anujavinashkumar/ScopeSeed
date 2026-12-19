@@ -688,8 +688,8 @@ function adaptExperientialLabsAnalysis(value, sourceText, answers) {
       return validateFinding(
         {
           ...finding,
-          evidence,
-          evidenceQuote: requiresEvidence ? evidence[0]?.quote : "",
+          evidence: finding.evidence,
+          evidenceQuote: requiresEvidence ? finding.evidence[0]?.quote : "",
           ...(category === "confirmed" ? {} : { question_ids: questionIds }),
         },
         sourceText,

@@ -137,6 +137,16 @@ test("password reset emails one-time links and invalidates existing sessions", a
     const token = resetUrl.searchParams.get("token");
     assert.match(token ?? "", /^[A-Za-z0-9_-]{40,64}$/);
 
+    const malformedReset = await fetch(`${base}/api/auth/reset-password`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: apiOrigin,
+      },
+      body: "null",
+    });
+    assert.equal(malformedReset.status, 400);
+
     const reset = await fetch(`${base}/api/auth/reset-password`, {
       method: "POST",
       headers: {

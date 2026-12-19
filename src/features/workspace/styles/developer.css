@@ -148,6 +148,50 @@
 .developer-panel li {
   margin-block: 16px;
 }
+.developer-client-request {
+  border-top: 1px solid var(--border);
+  padding-block: 18px;
+}
+.developer-client-request-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.developer-client-request-heading h3 {
+  margin: 0;
+}
+.developer-request-prompt {
+  white-space: pre-wrap;
+}
+.developer-request-sent-reply {
+  border-left: 3px solid var(--primary);
+  padding-left: 14px;
+}
+.developer-request-reply {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 16px;
+}
+.developer-request-reply label {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 700px);
+  font-size: 0.875rem;
+}
+.developer-request-reply textarea {
+  width: 100%;
+  min-height: 88px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
+}
 .developer-workspace :is(button, a, input, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;

@@ -25,6 +25,11 @@ import {
   analyzeGuestRequest,
   GuestAllowanceUsed,
 } from "../../../shared/utils/guestAnalysis";
+import {
+  getClientPromptRequests,
+  submitClientPromptRequest,
+  type ClientPromptRequest as ClientPromptRequestRecord,
+} from "../../../shared/utils/clientPromptRequests";
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
 import "../styles/client.css";
 
@@ -36,6 +41,7 @@ export function ClientWorkspace() {
   const [demoAccount, setDemoAccount] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [connectionNotice, setConnectionNotice] = useState("");
+  const [requestRefreshKey, setRequestRefreshKey] = useState(0);
   const connectionDialog = useRef<HTMLDialogElement>(null);
   const connectionButton = useRef<HTMLButtonElement>(null);
   const initiallyConnected = useRef(clientWorkspace.connected);
@@ -126,55 +132,68 @@ export function ClientWorkspace() {
       {connectionNotice && <p role="status">{connectionNotice}</p>}
       {connectionError && <p role="alert">{connectionError}</p>}
       {!page || page === "projects" ? (
-        <section className="client-home" aria-label="Developer connection">
-          <div className="client-developer-row">
-            <span className="client-developer-avatar" aria-hidden="true">
-              {connected && isSample ? "SF" : "?"}
-            </span>
-            <div className="client-developer-details">
-              <h1>
-                {connected
-                  ? isSample
-                    ? demoFreelancer.name
-                    : developer?.name
-                  : "No developer connected"}
-              </h1>
-              {connected && isSample && (
-                <p>Demo code: {demoFreelancer.code}</p>
-              )}
-              {connected && !isSample && developer?.phoneNumber && (
-                <p>Developer mobile: {developer.phoneNumber}</p>
-              )}
-              <p className="client-connection-status">
-                {connected
-                  ? isSample
-                    ? "Connected · demo only"
-                    : "Connected"
-                  : "Connect a developer to share requirements."}
-              </p>
+        <>
+          <section className="client-home" aria-label="Developer connection">
+            <div className="client-developer-row">
+              <span className="client-developer-avatar" aria-hidden="true">
+                {connected && isSample ? "SF" : "?"}
+              </span>
+              <div className="client-developer-details">
+                <h1>
+                  {connected
+                    ? isSample
+                      ? demoFreelancer.name
+                      : developer?.name
+                    : "No developer connected"}
+                </h1>
+                {connected && isSample && (
+                  <p>Demo code: {demoFreelancer.code}</p>
+                )}
+                {connected && !isSample && developer?.phoneNumber && (
+                  <p>Developer mobile: {developer.phoneNumber}</p>
+                )}
+                <p className="client-connection-status">
+                  {connected
+                    ? isSample
+                      ? "Connected · demo only"
+                      : "Connected"
+                    : "Connect a developer to share requirements."}
+                </p>
+              </div>
+              <button
+                ref={connectionButton}
+                type="button"
+                className="workspace-secondary-action"
+                onClick={() => connectionDialog.current?.showModal()}
+              >
+                {connected ? "Change Developer" : "Connect Developer"}
+              </button>
             </div>
-            <button
-              ref={connectionButton}
-              type="button"
-              className="workspace-secondary-action"
-              onClick={() => connectionDialog.current?.showModal()}
-            >
-              {connected
-                ? "Change Developer"
-                : "Connect Developer"}
-            </button>
-          </div>
-          <Link className="workspace-new-button" to="/workspace/analyze">
-            <Plus size={18} aria-hidden="true" />
-            Start New Request
-          </Link>
-        </section>
+            <Link className="workspace-new-button" to="/workspace/analyze">
+              <Plus size={18} aria-hidden="true" />
+              Start New Request
+            </Link>
+          </section>
+          <ClientPromptInbox
+            key={requestRefreshKey}
+            disabled={isSample || demoAccount}
+          />
+        </>
       ) : ["new", "analyze"].includes(page) ? (
-        <ClientRequest
-          demoAccount={demoAccount}
-          developerConnected={connected}
-          onDemoRequestOutput={completeDemoRequestOutput}
-        />
+        <>
+          <ClientRequest
+            demoAccount={demoAccount}
+            developerConnected={connected}
+            onDemoRequestOutput={completeDemoRequestOutput}
+            onRequestSubmitted={() =>
+              setRequestRefreshKey((key) => key + 1)
+            }
+          />
+          <ClientPromptInbox
+            key={requestRefreshKey}
+            disabled={isSample || demoAccount}
+          />
+        </>
       ) : ["questions", "changes"].includes(page) ? (
         <ClientInteraction changes={page === "changes"} />
       ) : ["requirements", "review"].includes(page) ? (
@@ -333,10 +352,12 @@ function ClientRequest({
   demoAccount,
   developerConnected,
   onDemoRequestOutput,
+  onRequestSubmitted,
 }: {
   demoAccount: boolean;
   developerConnected: boolean;
   onDemoRequestOutput: () => Promise<void>;
+  onRequestSubmitted: () => void;
 }) {
   const {
     isSample,
@@ -352,10 +373,22 @@ function ClientRequest({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [fileStatus, setFileStatus] = useState("");
+  const [submissionSucceeded, setSubmissionSucceeded] = useState(false);
   const pending = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const successDialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+  useEffect(() => {
+    const successDialogElement = successDialog.current;
+    if (
+      submissionSucceeded &&
+      successDialogElement &&
+      !successDialogElement.open
+    ) {
+      successDialogElement.showModal();
+    }
+  }, [submissionSucceeded]);
   const submitted = Boolean(
     clientWorkspace.submitted &&
     JSON.stringify(draft) === JSON.stringify(clientWorkspace.submitted),
@@ -418,7 +451,7 @@ function ClientRequest({
     if (
       pending.current ||
       submitted ||
-      (!isSample && (!demoAccount || !developerConnected))
+      (!isSample && !developerConnected)
     )
       return;
     const validation = validateClientRequest(draft);
@@ -431,7 +464,7 @@ function ClientRequest({
       return;
     }
     if (!isSample && !developerConnected) {
-      setError("Connect with a developer before submitting your demo request.");
+      setError("Connect with a developer before submitting your prompt.");
       return;
     }
     if (
@@ -480,6 +513,23 @@ function ClientRequest({
           requestAnimationFrame(() => resolve()),
         );
         await onDemoRequestOutput();
+      } else {
+        await submitClientPromptRequest({
+          title: draft.title.trim() || "Client project request",
+          prompt: draft.description.trim(),
+          deadline: draft.deadline.trim(),
+          budget: draft.budget.trim(),
+          references: draft.references
+            .split("\n")
+            .map((reference) => reference.trim())
+            .filter(Boolean),
+        });
+        setClientWorkspace((current) => ({
+          ...current,
+          submitted: { ...draft },
+        }));
+        onRequestSubmitted();
+        setSubmissionSucceeded(true);
       }
     } catch (cause) {
       if (cause instanceof GuestAllowanceUsed) dialog.current?.showModal();
@@ -559,14 +609,16 @@ function ClientRequest({
             ? "This submits only to the sample freelancer. The original example has a prepared scope; custom ideas wait for review and will not receive invented results."
             : demoAccount
               ? "The demo request is analyzed live. After its output appears, the developer connection ends; reconnect to submit another request."
-              : "Your draft stays in this workspace. Sending requirements needs the shared-project integration; nothing has been submitted."}
+              : developerConnected
+                ? "Your prompt will be sent to your connected developer. You can check its status and read their reply here."
+                : "Connect with a developer before submitting your prompt."}
         </p>
         <p id="client-request-error" role={error ? "alert" : "status"}>
           {error ||
             (busy
               ? "Working on your request. Please wait…"
               : submitted
-                ? "This request is already submitted in the demo. Edit it to submit a replacement."
+                ? "This request has already been submitted. Edit it to submit a new version."
                 : "")}
         </p>
         <button
@@ -575,18 +627,20 @@ function ClientRequest({
           disabled={
             busy ||
             submitted ||
-            (!isSample && (!demoAccount || !developerConnected))
+            (!isSample && !developerConnected)
           }
         >
           {busy
             ? demoAccount && !isSample
               ? "Analyzing request…"
-              : "Please wait…"
+              : "Submitting…"
             : demoAccount && !isSample
               ? "Analyze & Submit Request"
+              : !isSample
+                ? "Submit to Developer"
               : "Submit Requirements"}
         </button>
-        {submitted && (
+        {submitted && (isSample || demoAccount) && (
           <Link
             className="workspace-secondary-action"
             to="/workspace/questions"
@@ -595,7 +649,115 @@ function ClientRequest({
           </Link>
         )}
       </form>
+      <dialog
+        ref={successDialog}
+        className="client-submit-dialog"
+        aria-labelledby="client-submit-title"
+        onClose={() => {
+          setSubmissionSucceeded(false);
+          trigger.current?.focus();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget)
+            successDialog.current?.close();
+        }}
+      >
+        <h2 id="client-submit-title">Prompt submitted</h2>
+        <p>
+          Your prompt is pending with the developer. We’ll show their response
+          in your client dashboard when they reply.
+        </p>
+        <button
+          type="button"
+          className="workspace-new-button"
+          onClick={() => successDialog.current?.close()}
+        >
+          Continue
+        </button>
+      </dialog>
     </>
+  );
+}
+
+function ClientPromptInbox({ disabled }: { disabled: boolean }) {
+  const [requests, setRequests] = useState<ClientPromptRequestRecord[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (disabled) return;
+
+    let active = true;
+    async function refresh() {
+      try {
+        const latest = await getClientPromptRequests();
+        if (active) {
+          setRequests(latest);
+          setError("");
+        }
+      } catch (cause) {
+        if (active) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Could not load your submitted prompts.",
+          );
+        }
+      }
+    }
+
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [disabled]);
+
+  if (disabled) return null;
+  return (
+    <section className="client-section client-prompt-inbox">
+      <h2>Your submitted prompts</h2>
+      <p>Request status refreshes automatically while this page is open.</p>
+      {error && <p role="alert">{error}</p>}
+      {requests.length ? (
+        requests.map((request) => (
+          <article className="client-prompt-item" key={request.id}>
+            <div className="client-prompt-heading">
+              <h3>{request.title}</h3>
+              <span
+                className={`client-prompt-status ${request.status}`}
+                role="status"
+              >
+                {request.status === "pending"
+                  ? "Pending developer response"
+                  : "Developer responded"}
+              </span>
+            </div>
+            <p className="client-prompt-text">{request.prompt}</p>
+            {request.deadline && <p>Preferred deadline: {request.deadline}</p>}
+            {request.budget && <p>Budget: {request.budget}</p>}
+            {request.references.length > 0 && (
+              <ul>
+                {request.references.map((reference) => (
+                  <li key={reference}>{reference}</li>
+                ))}
+              </ul>
+            )}
+            {request.developerReply && (
+              <div className="client-prompt-reply">
+                <h4>Developer response</h4>
+                <p>{request.developerReply}</p>
+              </div>
+            )}
+            <p className="client-note">
+              Submitted {new Date(request.createdAt).toLocaleString()}
+            </p>
+          </article>
+        ))
+      ) : (
+        !error && <p>No prompts have been submitted yet.</p>
+      )}
+    </section>
   );
 }
 

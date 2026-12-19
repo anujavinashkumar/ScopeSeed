@@ -12,6 +12,11 @@ const WorkspaceBoundary = lazy(() =>
     default: module.WorkspaceBoundary,
   })),
 );
+const PasswordReset = lazy(() =>
+  import("../features/auth/pages/PasswordReset").then((module) => ({
+    default: module.PasswordReset,
+  })),
+);
 const AuthDemoPage = lazy(() =>
   import("../features/auth/pages/AuthDemoPage").then((module) => ({
     default: module.AuthDemoPage,
@@ -116,6 +121,10 @@ export function App() {
           <Route
             path={routes.register.href}
             element={<AuthDemoPage key="register" mode="register" />}
+          />
+          <Route
+            path={routes.resetPassword.href}
+            element={<PasswordReset />}
           />
           <Route path="/welcome" element={<Navigate to="/login" replace />} />
           <Route path="/demo" element={<DemoEntryRedirect />} />

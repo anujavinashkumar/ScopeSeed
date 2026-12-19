@@ -34,6 +34,7 @@ import {
   analyzeGuestRequest,
   GuestAllowanceUsed,
 } from "../../../shared/utils/guestAnalysis";
+import { analyzeRequestRulesOnly } from "../../../shared/utils/rulesOnlyAnalysis";
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
 import { extractPdfText } from "../../../shared/utils/extractPdfText";
 import { extractDocxText } from "../../../shared/utils/extractDocxText";
@@ -52,16 +53,39 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
   general: "Describe your idea or paste your original notes.",
 };
 
+function reportModeFromState(value: unknown): "ai" | "rules" | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const state = value as Record<string, unknown>;
+  if (state.analysisMode === "ai" || state.analysisMode === "rules") {
+    return state.analysisMode;
+  }
+  return "savedReport" in state
+    ? reportModeFromState(state.savedReport)
+    : null;
+}
+
 export function RequestAnalyzer() {
   const location = useLocation();
   const { preferences } = useWorkspacePreferences();
+  const savedAnalysisMode = reportModeFromState(location.state);
   const professional = ["freelancer", "developer", "agency"].includes(
     preferences.role,
   );
-  return <RequestAnalyzerForm key={professional ? location.key : "shared"} />;
+  return (
+    <RequestAnalyzerForm
+      key={professional ? location.key : "shared"}
+      defaultAiReadingPass={savedAnalysisMode !== "rules"}
+    />
+  );
 }
 
-function RequestAnalyzerForm() {
+function RequestAnalyzerForm({
+  defaultAiReadingPass,
+}: {
+  defaultAiReadingPass: boolean;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const consumedHandoff = useRef<string | null>(null);
@@ -131,6 +155,8 @@ function RequestAnalyzerForm() {
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [examplesOpen, setExamplesOpen] = useState(false);
+  const [requestMode, setRequestMode] = useState<"request" | "thread">("request");
+  const [aiReadingPass, setAiReadingPass] = useState(defaultAiReadingPass);
   const [pendingExample, setPendingExample] = useState<ProjectExample | null>(
     null,
   );
@@ -434,7 +460,9 @@ function RequestAnalyzerForm() {
             ? workspaceAnswers(clarificationAnswers, clientQuestions)
             : clarificationAnswers
           : [];
-      const analysis = await analyzeGuestRequest(draftRequest, answers);
+      const analysis = aiReadingPass
+        ? await analyzeGuestRequest(draftRequest, answers)
+        : analyzeRequestRulesOnly(draftRequest, answers);
       if (freelancer) {
         importAnalysis(analysis, answers, [], requestDetails);
         navigate(routes.workspace.requirements);
@@ -448,7 +476,7 @@ function RequestAnalyzerForm() {
           sourceFileName,
           clarificationAnswers: answers,
           analysis,
-          analysisMode: "ai",
+          analysisMode: aiReadingPass ? "ai" : "rules",
         },
       });
     } catch (error) {
@@ -542,6 +570,53 @@ function RequestAnalyzerForm() {
           aria-label={isSubmitting ? "Analyzing your request" : undefined}
           aria-busy={isReadingFile || isSubmitting}
         >
+          <fieldset
+            className="request-review-options"
+            disabled={isReadingFile || isSubmitting}
+          >
+            <legend>What are you reviewing?</legend>
+            <label>
+              <input
+                type="radio"
+                name="request-mode"
+                value="request"
+                checked={requestMode === "request"}
+                onChange={() => setRequestMode("request")}
+              />
+              One request
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="request-mode"
+                value="thread"
+                checked={requestMode === "thread"}
+                onChange={() => setRequestMode("thread")}
+              />
+              Client thread
+            </label>
+          </fieldset>
+          <fieldset
+            className="request-review-options request-review-method"
+            disabled={isReadingFile || isSubmitting || Boolean(mode)}
+          >
+            <legend>AI reading pass</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={aiReadingPass}
+                onChange={(event) =>
+                  setAiReadingPass(event.currentTarget.checked)
+                }
+              />
+              Send this request for AI analysis
+            </label>
+            <p className="request-help">
+              {aiReadingPass
+                ? "The current ScopeSeed analysis provider will process the request."
+                : "Off: a basic rules-only review runs in this browser. Request text is not sent to an AI provider. Audio uploads are sent to the ScopeSeed server for local transcription."}
+            </p>
+          </fieldset>
           {freelancer && (
             <fieldset
               className="freelancer-details"
@@ -565,11 +640,13 @@ function RequestAnalyzerForm() {
           )}
           <div className="composer-label-row">
             <label htmlFor="original-request">
-              {individual
-                ? "Your idea or requirements"
-                : freelancer
-                  ? "Requirement Description"
-                  : "Original client request"}
+              {requestMode === "thread"
+                ? "Client conversation thread"
+                : individual
+                  ? "Your idea or requirements"
+                  : freelancer
+                    ? "Requirement Description"
+                    : "Original client request"}
             </label>
             {requestChangedFromProject ? (
               <span className="edited-project-note">
@@ -579,8 +656,9 @@ function RequestAnalyzerForm() {
             ) : null}
           </div>
           <p id="request-help" className="request-help">
-            Include the original wording so ScopeSeed can identify requirements
-            and their source evidence.
+            {requestMode === "thread"
+              ? "Include the messages in chronological order. Keep the original wording so requirements and their source evidence remain reviewable."
+              : "Include the original wording so ScopeSeed can identify requirements and their source evidence."}
           </p>
           <MicTextarea
             id="original-request"
@@ -588,7 +666,9 @@ function RequestAnalyzerForm() {
             value={draftRequest}
             rows={10}
             placeholder={
-              individual
+            requestMode === "thread"
+              ? "Paste the client conversation in chronological order. Keep the original wording so each point can be reviewed against its source."
+              : individual
                 ? "Describe your idea, or paste your notes here…"
                 : "Paste your client's original message, email or project description here..."
             }

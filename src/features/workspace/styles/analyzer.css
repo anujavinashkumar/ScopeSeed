@@ -49,6 +49,39 @@
   align-items: start;
   margin-top: 28px;
 }
+.request-review-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.request-review-options legend {
+  padding: 0 5px;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.request-review-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--body);
+  font-size: 0.82rem;
+}
+.request-review-options input {
+  accent-color: var(--primary);
+}
+.request-review-options p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.request-review-method {
+  align-items: flex-start;
+}
 .request-composer {
   min-width: 0;
   border: 1px solid var(--border);
