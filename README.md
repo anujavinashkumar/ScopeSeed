@@ -158,6 +158,7 @@ AI-generated analysis is intended to help users review a request. Teams should v
 | `src/` | React and TypeScript frontend |
 | `server/` | Node application API and Python source-processing API |
 | `docker/` | Nginx configuration and container entrypoint |
+| `docs/` | Project guides and technical documentation |
 | `tests/` | Node test suite |
 | `compose.yaml` | Local multi-service Docker setup |
 | `Dockerfile` | Frontend build, API, web, and production targets |
