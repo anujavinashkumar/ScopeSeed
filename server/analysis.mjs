@@ -920,7 +920,7 @@ export async function analyzePromptWithProviders(
       providerErrors.push({
         provider: "Experiential Labs",
         error: new AnalysisError(
-          "No EXPERIENTIAL_LABS_API_KEY is configured.",
+          "Experiential Labs is the selected analysis provider. Set EXPERIENTIAL_LABS_API_KEY in the server environment and restart the app.",
           503,
         ),
       });

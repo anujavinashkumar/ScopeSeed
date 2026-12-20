@@ -1150,7 +1150,8 @@ async function handleRequest(request, response) {
           !body.output ||
           typeof body.output !== "object" ||
           Array.isArray(body.output) ||
-          body.output.original_request !== prompt
+          typeof body.output.original_request !== "string" ||
+          body.output.original_request.trim() !== prompt
         ) {
           throw new RequestError(
             "Analysis output must correspond to the saved prompt.",
