@@ -1,45 +1,50 @@
 # ScopeSeed
 
-ScopeSeed turns an unclear project request into an editable brief, actionable deliverables, and questions that help clarify the work. This repository contains the application developed by Team CodeEncoders for the Project Brief Review hackathon challenge. The project was previously called BriefReady.
+> **Clarity before creation.** ScopeSeed turns an unclear project request into an editable brief, actionable deliverables, and questions that help clarify the work.
 
-## Quick start for testers
+Built by **Team CodeEncoders** for the Project Brief Review hackathon challenge. ScopeSeed was previously called BriefReady.
 
-### Requirements
+## 🚀 Get started
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with the Compose plugin)
+### What you need
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Docker Engine with the Compose plugin
 - Git
-- An internet connection for the first build, which downloads the application dependencies and container images
+- Internet access for the first build
 
-### Start the application
+### Setup in 3 steps
 
-Clone the repository, enter its directory, and run this one command:
+1. **Clone the project and open its folder:**
 
-```sh
-docker compose up --build
-```
+   ```sh
+   git clone https://github.com/jagritiverma-dev/ScopeSeed.git
+   cd ScopeSeed
+   ```
 
-The first run builds the frontend and API images and may take several minutes. When the `web` service is ready, open **http://localhost:8080**. Keep the command running while you test. Stop the application with **Ctrl+C**.
+2. **Build and start the app:**
 
-To run it in the background instead, use `docker compose up --build -d`; then stop it with `docker compose down`.
+   ```sh
+   docker compose up --build
+   ```
 
-No environment file or API key is needed to start the application. AI request analysis needs an Experiential Labs API key. To enable it, create a local `.env` file from the supplied example, set `EXPERIENTIAL_LABS_API_KEY`, then run the Compose command above. Keep credentials private and do not commit `.env`.
+3. **Open ScopeSeed** at [http://localhost:8080](http://localhost:8080).
 
-```sh
-cp .env.example .env
-```
+The first build may take a few minutes. Leave the terminal running while testing; press **Ctrl+C** to stop the app. No `.env` file or API key is needed for the app to start.
 
-On Windows PowerShell, use `Copy-Item .env.example .env` instead. The API key is passed to the API container at runtime and is not built into the image.
+> 💡 AI request analysis requires an Experiential Labs API key. To enable it, copy `.env.example` to `.env` and set `EXPERIENTIAL_LABS_API_KEY`. Keep your key private.
 
-## Test accounts and first checks
+## 🧪 Tester guide
 
-The server creates two demo accounts on startup. Use the password `DemoPass123!` for either account:
+### Demo accounts
+
+Use password `DemoPass123!` for either account:
 
 | Account | Email | Role |
 | --- | --- | --- |
 | Freelancer demo | `demo@scopeseed.com` | Freelancer / developer |
 | Client demo | `client@scopeseed.com` | Client |
 
-Suggested smoke checks:
+### Suggested checks
 
 1. Load the home page and navigate through the public pages.
 2. Sign in with each demo account and inspect the role-specific workspace.
@@ -49,7 +54,7 @@ Suggested smoke checks:
 
 Demo accounts and application data use in-memory storage unless a PostgreSQL `DATABASE_URL` is configured. In-memory data is lost when the API container restarts.
 
-## Docker services
+## 🐳 Docker services
 
 Compose builds and starts two services:
 
@@ -58,7 +63,7 @@ Compose builds and starts two services:
 
 The web service waits for the API health check before starting. The API health endpoint is `http://localhost:3001/health` from inside the container network; only the web service is published to the host by default.
 
-Useful commands from the repository root:
+Useful commands (run from the project folder):
 
 ```sh
 docker compose logs -f       # Follow service logs
@@ -69,7 +74,7 @@ docker compose build --no-cache  # Rebuild images from scratch
 
 To use a different host port, set `APP_PORT` in `.env` (for example, `APP_PORT=8081`) and visit the corresponding localhost port. `APP_ORIGIN` should match that origin when changing the port.
 
-## Optional integrations
+## 🔌 Optional integrations
 
 - **AI request analysis:** set `EXPERIENTIAL_LABS_API_KEY`. The model and endpoint can be configured with `EXPERIENTIAL_LABS_MODEL` and `EXPERIENTIAL_LABS_BASE_URL`.
 - **Persistent accounts and prompt history:** configure `DATABASE_URL` with a reachable PostgreSQL connection string. Without it, the app uses in-memory storage.
@@ -78,7 +83,7 @@ To use a different host port, set `APP_PORT` in `.env` (for example, `APP_PORT=8
 
 These integrations are not required to build or open the application.
 
-## Run checks locally
+## 🛠️ Local development and checks
 
 Docker is the recommended tester setup. For development without Docker, install Node.js 24 or later and Python 3, then install dependencies and start the development server:
 
@@ -98,7 +103,7 @@ npm test
 npm run build
 ```
 
-## Project layout
+## 📁 Project layout
 
 - `src/` — React, TypeScript, and Vite frontend
 - `server/` — Node API and Python source-processing API
@@ -107,6 +112,8 @@ npm run build
 - `compose.yaml` — local multi-service Docker setup
 - `Dockerfile` — frontend build, API, web, and single-container production targets
 
-## Privacy and test data
+## 🔒 Privacy and test data
 
 AI analysis sends submitted request text to Experiential Labs through the server when a key is configured. Imported document text is part of that request. Voice recordings are sent to the local Python transcription service. Use synthetic or approved test data; avoid entering real client secrets or personal information. The API key stays server-side.
+
+The API key stays server-side. Never add real credentials to this README or commit them to the repository.
