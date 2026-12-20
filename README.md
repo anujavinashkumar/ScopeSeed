@@ -247,3 +247,7 @@ To change the local web port, set `APP_PORT` in `.env` (for example, `APP_PORT=8
 **ScopeSeed — built by Team CodeEncoders**
 
 </div>
+
+## 🗺️ Project Architecture
+
+![ScopeSeed project architecture diagram](docs/diagrams/scopeseed-architecture.png)
