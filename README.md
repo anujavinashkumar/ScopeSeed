@@ -65,6 +65,8 @@ ScopeSeed was previously called **BriefReady**.
 
 2. **Build and start the app:**
 
+   > ⚠️ The app can start without a `.env` file, but AI analysis and optional integrations need valid API credentials. Obtain test credentials privately and add them to a local `.env` file. Do not commit API keys or a `power.txt` file containing secrets.
+
    ```sh
    docker compose up --build
    ```
