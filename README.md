@@ -1,167 +1,112 @@
 # ScopeSeed
 
-Clarity before creation.
+ScopeSeed turns an unclear project request into an editable brief, actionable deliverables, and questions that help clarify the work. This repository contains the application developed by Team CodeEncoders for the Project Brief Review hackathon challenge. The project was previously called BriefReady.
 
-ScopeSeed is an intelligent project brief workspace designed to transform unclear client requests into structured requirements, editable project briefs, actionable deliverables and prioritized clarification questions.
+## Quick start for testers
 
-Developed by Team CodeEncoders for the Project Brief Review hackathon challenge.
+### Requirements
 
-> ScopeSeed, formerly BriefReady, is the same project developed by Team CodeEncoders. The product was renamed due to a naming conflict.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with the Compose plugin)
+- Git
+- An internet connection for the first build, which downloads the application dependencies and container images
 
-## Run locally
+### Start the application
 
-```sh
-npm ci
-```
-
-The source API requires Python dependencies. On Windows, create and populate a
-project virtual environment before starting the app:
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-On macOS or Linux, use:
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-```
-
-The development launcher automatically uses `.venv` when it exists. To use a
-different Python interpreter, set `PYTHON_EXECUTABLE` to its path. A stale
-absolute path falls back to `.venv` or the system Python, with a warning.
-Whisper's native audio dependencies and phone-number validation are loaded only
-when those features are used, so issues with either do not prevent the rest of
-the app from starting.
-
-If an existing virtual environment has a broken pip install or incompatible
-native wheels, create a clean one outside the repository in PowerShell:
-
-```powershell
-$venv = Join-Path $env:LOCALAPPDATA "ScopeSeed\venv"
-$python = Join-Path $venv "Scripts\python.exe"
-py -3.11 -m venv $venv
-& $python -m pip install --upgrade pip
-& $python -m pip install -r .\requirements.txt
-$env:PYTHON_EXECUTABLE = $python
-```
-
-Request analysis uses Experiential Labs with `gpt-6-luna` by default. Set
-`EXPERIENTIAL_LABS_API_KEY` in your Windows user environment or local `.env`
-file; the key is only used by the server. Configure the model and endpoint with
-`EXPERIENTIAL_LABS_MODEL` and `EXPERIENTIAL_LABS_BASE_URL`. Request analysis
-always uses Experiential Labs.
-
-```sh
-npm start
-```
-
-The local Node server and Vite frontend start together. Use the URL printed by
-Vite. The server provides authentication, source-processing, and
-Experiential Labs-backed request analysis.
-
-SMS sign-in requires credentials for the selected `OTP_SMS_PROVIDER`. The
-default `textbee` provider needs `TEXTBEE_API_KEY` and `TEXTBEE_DEVICE_ID`;
-the `httpsms` provider needs `HTTPSMS_API_KEY` and `HTTPSMS_FROM_NUMBER`.
-Provider base URLs are optional. Without the selected provider's credentials,
-the app still starts, but SMS sign-in is unavailable.
-
-## Run with Docker Compose
-
-Install Docker Desktop and set `EXPERIENTIAL_LABS_API_KEY` in your environment
-or local `.env` file. Nginx reads the container's DNS resolver at startup, so the
-API service can resolve in Docker and hosted container environments. From the
-repository root, start the complete app with:
+Clone the repository, enter its directory, and run this one command:
 
 ```sh
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose builds the frontend and starts it with
-the application API; only the web service is published, while the API stays on
-the internal Docker network. Stop the app with `Ctrl+C` or run `docker compose
-down`.
+The first run builds the frontend and API images and may take several minutes. When the `web` service is ready, open **http://localhost:8080**. Keep the command running while you test. Stop the application with **Ctrl+C**.
 
-For a public deployment, set `APP_ORIGIN` in `.env` to the exact public origin,
-such as `https://your-domain.example`. Set `APP_PORT` to the host port used by
-your reverse proxy if it is not `8080`. Terminate HTTPS at your hosting
-platform or reverse proxy. Set these values in your environment or optional
-`.env` file. The API container receives the Experiential Labs key at runtime; it is
-not included in the Docker image.
+To run it in the background instead, use `docker compose up --build -d`; then stop it with `docker compose down`.
 
-## Deploy on Render
+No environment file or API key is needed to start the application. AI request analysis needs an Experiential Labs API key. To enable it, create a local `.env` file from the supplied example, set `EXPERIENTIAL_LABS_API_KEY`, then run the Compose command above. Keep credentials private and do not commit `.env`.
 
-The default Docker image runs the frontend and application server together in
-one Node service. Deploy the root `Dockerfile` with Docker Command left blank.
-Set `EXPERIENTIAL_LABS_API_KEY` in the service environment to enable analysis.
-Use `/health` as the health check path. The server listens on Render's
-`PORT` on `0.0.0.0`.
-The allowed origin defaults to `RENDER_EXTERNAL_URL`; for a custom domain,
-set `ALLOWED_ORIGIN` to its exact HTTPS origin (without a trailing slash).
+```sh
+cp .env.example .env
+```
 
-The `web` and `api` Docker build targets remain available for Docker Compose.
-The `web` target alone requires a separate application API reachable at
-`api:3001`.
+On Windows PowerShell, use `Copy-Item .env.example .env` instead. The API key is passed to the API container at runtime and is not built into the image.
 
-## Available checks
+## Test accounts and first checks
+
+The server creates two demo accounts on startup. Use the password `DemoPass123!` for either account:
+
+| Account | Email | Role |
+| --- | --- | --- |
+| Freelancer demo | `demo@scopeseed.com` | Freelancer / developer |
+| Client demo | `client@scopeseed.com` | Client |
+
+Suggested smoke checks:
+
+1. Load the home page and navigate through the public pages.
+2. Sign in with each demo account and inspect the role-specific workspace.
+3. Try the brief workflow, including adding or editing requirements and deliverables.
+4. Try request analysis with an API key configured. Without a key, the app still starts, but provider-backed analysis is unavailable.
+5. Try source import, document handling, and voice transcription if those are in scope for your test run.
+
+Demo accounts and application data use in-memory storage unless a PostgreSQL `DATABASE_URL` is configured. In-memory data is lost when the API container restarts.
+
+## Docker services
+
+Compose builds and starts two services:
+
+- **`api`**: Node application API and Python source-processing service; listens on port `3001` inside the Compose network.
+- **`web`**: Nginx serving the built frontend and proxying API requests; available on host port `8080` by default.
+
+The web service waits for the API health check before starting. The API health endpoint is `http://localhost:3001/health` from inside the container network; only the web service is published to the host by default.
+
+Useful commands from the repository root:
+
+```sh
+docker compose logs -f       # Follow service logs
+docker compose ps            # Check service status
+docker compose down          # Stop and remove containers and network
+docker compose build --no-cache  # Rebuild images from scratch
+```
+
+To use a different host port, set `APP_PORT` in `.env` (for example, `APP_PORT=8081`) and visit the corresponding localhost port. `APP_ORIGIN` should match that origin when changing the port.
+
+## Optional integrations
+
+- **AI request analysis:** set `EXPERIENTIAL_LABS_API_KEY`. The model and endpoint can be configured with `EXPERIENTIAL_LABS_MODEL` and `EXPERIENTIAL_LABS_BASE_URL`.
+- **Persistent accounts and prompt history:** configure `DATABASE_URL` with a reachable PostgreSQL connection string. Without it, the app uses in-memory storage.
+- **SMS sign-in:** configure credentials for the selected `OTP_SMS_PROVIDER` (`textbee` or `httpsms`). Without provider credentials, SMS sign-in is unavailable.
+- **Password reset email:** configure `RESEND_API_KEY` and `AUTH_EMAIL_FROM`.
+
+These integrations are not required to build or open the application.
+
+## Run checks locally
+
+Docker is the recommended tester setup. For development without Docker, install Node.js 24 or later and Python 3, then install dependencies and start the development server:
+
+```sh
+npm ci
+python -m venv .venv
+```
+
+Activate `.venv`, install Python dependencies with `python -m pip install -r requirements.txt`, and run `npm start`. On Windows, invoke the venv interpreter directly with `\.venv\Scripts\python.exe -m pip install -r requirements.txt` if needed. The app is served at the URL printed by the development server.
+
+Available project checks:
 
 ```sh
 npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run preview
 ```
 
-## Architecture
+## Project layout
 
-- `src/main.tsx` mounts the app and global providers. `src/app` owns the route map.
-- `src/features/public` owns the public shell and pages. The homepage lives in
-  `pages/home` with its page-specific components and stylesheet.
-- `src/features/auth` owns sign-in, registration, and demo entry pages.
-- `src/features/workspace` owns workspace session state, layouts, role views,
-  and project tools. The workspace shell loads when a workspace route opens.
-- `src/shared` contains UI, styles, data, and utilities used by multiple features.
-- `server` contains the application and document-source services. `public`
-  contains static and PWA assets. `tests` contains the Node test suite.
-- React, TypeScript, Vite, and React Router DOM power the frontend.
-- Existing project, preference and appearance contexts for session-only state.
-- Predefined example data for frontend demonstrations.
-- Authentication and source-processing APIs, plus Experiential Labs-backed
-  request analysis.
-- Global frontend and API error handlers provide recovery messages without
-  exposing unexpected server details.
-- Native PWA manifest, icons and a lightweight service worker.
+- `src/` — React, TypeScript, and Vite frontend
+- `server/` — Node API and Python source-processing API
+- `docker/` — Nginx configuration and container entrypoint
+- `tests/` — Node test suite
+- `compose.yaml` — local multi-service Docker setup
+- `Dockerfile` — frontend build, API, web, and single-container production targets
 
-Authenticated homepage prompts and their generated analysis are stored in the
-account's prompt history. The dashboard shows each analysis and its
-explanations, and the PDF download includes the prompt, output, and an
-explanation example. Other project edits remain in active browser session
-memory and are not synced across devices. Without PostgreSQL, local auth and
-prompt history use process-memory storage and are lost when the server
-restarts.
+## Privacy and test data
 
-## Privacy
-
-Submitting a request sends its text, including text extracted from PDF or DOCX
-files, to TokenRouter through the local Node server; API use may incur charges.
-If the first model fails or times out, the request is sent to the second model.
-Answers submitted from an AI-mode report are sent with the original prompt for
-another analysis. Rules-only reports are reviewed in the browser without an AI
-request. Audio uploads are sent to the ScopeSeed server and transcribed there
-with Whisper; temporary audio files are deleted after transcription. Saved
-report versions are kept in this browser's local storage and
-include their request text and answers; remove saved versions you no longer
-need. Client-answer links carry only the brief title and questions in the URL
-fragment, and response codes are generated locally. Neither is encrypted,
-signed, or stored on a ScopeSeed server, so share them only with the intended
-people and review imported answers before reanalysis. The API key remains on
-the server and is not sent to the browser. The service worker does not cache
-project requests or analysis responses.
-appearance and preferences may use sessionStorage; project drafts remain in
-React state. Submitted homepage prompts and their generated analyses from
-signed-in users are stored in the account's prompt history and can be
-downloaded from the workspace dashboard as a PDF. Timestamps are stored by the
-server and displayed in India Standard Time.
+AI analysis sends submitted request text to Experiential Labs through the server when a key is configured. Imported document text is part of that request. Voice recordings are sent to the local Python transcription service. Use synthetic or approved test data; avoid entering real client secrets or personal information. The API key stays server-side.
